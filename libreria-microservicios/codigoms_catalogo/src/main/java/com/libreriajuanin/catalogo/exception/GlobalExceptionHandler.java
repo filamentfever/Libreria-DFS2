@@ -2,6 +2,8 @@ package com.libreriajuanin.catalogo.exception;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -24,6 +26,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ValidacionException.class)
     public ResponseEntity<Map<String, Object>> validacion(ValidacionException ex) {
         return cuerpo(HttpStatus.BAD_REQUEST, "Hay datos inválidos.", ex.getErrores());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> formatoInvalido(HttpMessageNotReadableException ex) {
+        return cuerpo(HttpStatus.BAD_REQUEST, "El formato de los datos del producto no es válido.", null);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> conflicto(DataIntegrityViolationException ex) {
+        return cuerpo(HttpStatus.CONFLICT,
+                "No se pudo guardar el producto por un conflicto en la base de datos. Verifica que el SKU sea único y que los campos respeten la longitud indicada.", null);
     }
 
     private ResponseEntity<Map<String, Object>> cuerpo(HttpStatus estado, String mensaje, Map<String, String> errores) {

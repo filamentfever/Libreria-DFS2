@@ -95,9 +95,6 @@ export function SiteFooter() {
               <li>
                 <Link to="/carrito">Carrito</Link>
               </li>
-              <li>
-                <Link to="/adm">Panel admin</Link>
-              </li>
             </ul>
           </div>
 

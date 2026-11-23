@@ -4,10 +4,12 @@ import com.libreriajuanin.usuarios.dto.ActualizarUsuarioRequestDTO;
 import com.libreriajuanin.usuarios.dto.DireccionDTO;
 import com.libreriajuanin.usuarios.dto.DireccionRequestDTO;
 import com.libreriajuanin.usuarios.dto.LoginRequestDTO;
+import com.libreriajuanin.usuarios.dto.LoginResponseDTO;
 import com.libreriajuanin.usuarios.dto.RecuperacionRequestDTO;
 import com.libreriajuanin.usuarios.dto.RecuperacionResponseDTO;
 import com.libreriajuanin.usuarios.dto.RegistroRequestDTO;
 import com.libreriajuanin.usuarios.dto.UsuarioResponseDTO;
+import com.libreriajuanin.usuarios.service.SesionService;
 import com.libreriajuanin.usuarios.service.UsuarioService;
 import java.util.List;
 import java.util.Map;
@@ -27,19 +29,24 @@ import org.springframework.web.bind.annotation.RestController;
 public class UsuarioController {
 
     private final UsuarioService usuarioService;
+    private final SesionService sesionService;
 
-    public UsuarioController(UsuarioService usuarioService) {
+    public UsuarioController(UsuarioService usuarioService, SesionService sesionService) {
         this.usuarioService = usuarioService;
+        this.sesionService = sesionService;
     }
 
+    /** HU-01: crea la cuenta y devuelve el JWT para dejarla iniciada. */
     @PostMapping("/registro")
-    public ResponseEntity<UsuarioResponseDTO> registrar(@RequestBody RegistroRequestDTO dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(usuarioService.registrar(dto));
+    public ResponseEntity<LoginResponseDTO> registrar(@RequestBody RegistroRequestDTO dto) {
+        LoginResponseDTO sesion = sesionService.crearSesion(usuarioService.registrar(dto));
+        return ResponseEntity.status(HttpStatus.CREATED).body(sesion);
     }
 
+    /** HU-03: valida las credenciales y devuelve la cuenta con su JWT. */
     @PostMapping("/login")
-    public UsuarioResponseDTO login(@RequestBody LoginRequestDTO dto) {
-        return usuarioService.login(dto);
+    public LoginResponseDTO login(@RequestBody LoginRequestDTO dto) {
+        return sesionService.crearSesion(usuarioService.login(dto));
     }
 
     @PostMapping("/recuperar")

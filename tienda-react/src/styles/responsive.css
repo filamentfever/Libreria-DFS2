@@ -1,0 +1,112 @@
+.acceso-admin {
+  display: grid;
+  place-items: center;
+  padding-block: clamp(1.5rem, 6vw, 4rem);
+}
+
+.acceso-admin .admin-card {
+  width: min(100%, 28rem);
+  margin: 0;
+}
+
+.acceso-admin-botones,
+.acceso-admin-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+
+.acceso-admin-acciones {
+  justify-content: flex-end;
+  padding-block: 1rem;
+}
+
+.producto-medidas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.table-responsive-x {
+  width: 100%;
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .cp-header-main {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: .5rem;
+  }
+
+  .cp-actions {
+    gap: clamp(.25rem, 1.9vw, .7rem);
+  }
+
+  .cp-actions .cp-action,
+  .cp-menu-btn {
+    min-width: 36px;
+    min-height: 44px;
+  }
+
+  .cp-logo,
+  .cp-search,
+  .cp-search input,
+  .admin-card,
+  .admin-toolbar .filters,
+  .form-field {
+    min-width: 0;
+  }
+
+  .cp-logo-text strong {
+    font-size: clamp(.95rem, 4.8vw, 1.2rem);
+  }
+
+  .cp-search input,
+  .form-field input,
+  .form-field select,
+  .form-field textarea {
+    font-size: 16px;
+  }
+
+  .admin-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-card {
+    padding: clamp(.75rem, 3vw, 1.5rem);
+  }
+
+  .admin-sidebar nav ul {
+    flex-wrap: wrap;
+  }
+
+  .admin-toolbar .filters {
+    flex-basis: 100%;
+  }
+
+  .product-card .name,
+  .admin-card .alerta,
+  .cp-footer-col {
+    overflow-wrap: anywhere;
+  }
+
+  .carrito-resumen {
+    min-width: 0;
+  }
+
+  .carrito-acciones,
+  .modal-footer {
+    flex-wrap: wrap;
+  }
+
+  .modal-dialog .modal-body {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 380px) {
+  .cp-logo { gap: .35rem; }
+  .cp-logo-mark { width: 32px; height: 32px; }
+  .producto-medidas { gap: .6rem; }
+}

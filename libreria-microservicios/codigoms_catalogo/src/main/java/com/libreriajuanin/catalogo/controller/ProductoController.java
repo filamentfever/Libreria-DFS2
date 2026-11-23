@@ -1,5 +1,6 @@
 package com.libreriajuanin.catalogo.controller;
 
+import com.libreriajuanin.seguridad.RequiereAcceso;
 import com.libreriajuanin.catalogo.dto.CategoriaDTO;
 import com.libreriajuanin.catalogo.dto.FiltroCatalogo;
 import com.libreriajuanin.catalogo.dto.PaginaDTO;
@@ -89,44 +90,52 @@ public class ProductoController {
 
     // ---------------------------------------------------------- panel admin
 
+    @RequiereAcceso
     @GetMapping("/admin")
     public List<ProductoDTO> buscarInventario(@RequestParam(name = "q", required = false) String texto) {
         return productoService.buscarInventario(texto);
     }
 
+    @RequiereAcceso
     @GetMapping("/criticos")
     public List<ProductoDTO> criticos() {
         return productoService.criticos();
     }
 
+    @RequiereAcceso
     @PostMapping
     public ResponseEntity<ProductoDTO> crear(@RequestBody ProductoRequestDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(productoService.crear(dto));
     }
 
+    @RequiereAcceso
     @PutMapping("/{id}")
     public ProductoDTO actualizar(@PathVariable("id") Long id, @RequestBody ProductoRequestDTO dto) {
         return productoService.actualizar(id, dto);
     }
 
+    @RequiereAcceso
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> eliminar(@PathVariable("id") Long id) {
         productoService.eliminar(id);
         return ResponseEntity.noContent().build();
     }
 
+    @RequiereAcceso
     @PatchMapping("/{id}/stock")
     public ProductoDTO actualizarStock(@PathVariable("id") Long id, @RequestBody StockRequestDTO dto) {
         return productoService.actualizarStock(id, dto.getCantidad());
     }
 
     /** Lo llama codigoms_pedidos al confirmar una compra. */
+    @RequiereAcceso(RequiereAcceso.Tipo.STOCK_INTERNO)
     @PostMapping("/{id}/descontar-stock")
     public ProductoDTO descontarStock(@PathVariable("id") Long id, @RequestBody StockRequestDTO dto) {
         return productoService.descontarStock(id, dto.getCantidad());
     }
 
     /** Cuerpo: el texto del CSV (columnas SKU, Nombre, Precio, y opcionales Stock, Categoria, Marca). */
+    @RequiereAcceso
     @PostMapping(value = "/importar-csv", consumes = "text/plain")
     public ResultadoImportacionDTO importarCsv(@RequestBody String csv) {
         return productoService.importarCsv(csv);

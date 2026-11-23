@@ -3,6 +3,9 @@
 // Por defecto usa el Gateway (8080), que enruta /api/productos al catálogo (8097)
 // y /api/carritos al carrito (8083).
 
+import { guardarSesionAdmin, leerSesionAdmin, rutaAdmin } from "./sesionAdmin"
+import { leerSesion } from "./sesionUsuario"
+
 export const API_URL: string = (import.meta.env.VITE_API_URL ?? "http://localhost:8080").replace(
   /\/+$/,
   ""
@@ -28,9 +31,11 @@ export class ApiError extends Error {
 
 /** Convierte cualquier excepción en un texto que se pueda mostrar al usuario. */
 export function mensajeDeError(error: unknown): string {
-  if (error instanceof ApiError || error instanceof Error) {
-    return error.message
+  if (error instanceof ApiError && error.errores) {
+    const detalles = Object.values(error.errores).filter((valor) => typeof valor === "string" && valor.trim())
+    if (detalles.length) return detalles.join(" ")
   }
+  if (error instanceof Error) return error.message
   return "Ocurrió un error inesperado."
 }
 
@@ -46,12 +51,22 @@ async function leerCuerpo(response: Response): Promise<unknown> {
 
 async function pedir<T>(ruta: string, init: RequestInit = {}): Promise<T> {
   let response: Response
+  const esRutaAdmin = rutaAdmin(ruta, init.method ?? "GET")
+  const sesion = esRutaAdmin ? leerSesionAdmin() : null
+  // Los endpoints de cliente protegidos esperan el JWT emitido en el login.
+  const tokenUsuario = esRutaAdmin ? null : leerSesion()?.token ?? null
+  const autorizacion = sesion
+    ? `Bearer ${sesion.token}`
+    : tokenUsuario
+      ? `Bearer ${tokenUsuario}`
+      : null
 
   try {
     response = await fetch(`${API_URL}${ruta}`, {
       ...init,
       headers: {
         "Content-Type": "application/json",
+        ...(autorizacion ? { Authorization: autorizacion } : {}),
         ...init.headers,
       },
     })
@@ -65,6 +80,9 @@ async function pedir<T>(ruta: string, init: RequestInit = {}): Promise<T> {
   const cuerpo = await leerCuerpo(response)
 
   if (!response.ok) {
+    if (response.status === 401 && sesion && leerSesionAdmin()?.token === sesion.token) {
+      guardarSesionAdmin(null)
+    }
     const detalle =
       typeof cuerpo === "object" && cuerpo !== null ? (cuerpo as ErrorBody) : null
     throw new ApiError(

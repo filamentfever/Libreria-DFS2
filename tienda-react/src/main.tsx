@@ -9,6 +9,7 @@ import './styles/app.css'
 import './styles/tienda.css'
 import './styles/auth.css'
 import './styles/perfil.css'
+import './styles/responsive.css'
 import { CarritoProvider } from './client/context/CarritoContext'
 import { rootRouter } from './router/app.router'
 

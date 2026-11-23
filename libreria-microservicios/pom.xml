@@ -19,6 +19,8 @@
     <description>Microservicios de Librería Juanin (Spring Boot, arquitectura Controller-Service-Repository)</description>
 
     <modules>
+        <module>seguridad-jwt</module>
+        <module>seguridad-admin</module>
         <!-- Infraestructura -->
         <module>codigoms_eureka</module>
         <module>codigoms_config_server</module>

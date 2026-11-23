@@ -1,6 +1,6 @@
 // Cabecera estilo librería: barra de anuncios, buscador central, acciones y navegación.
 import { useState } from "react"
-import { Link, NavLink, useNavigate } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { useCarrito } from "@/client/context/CarritoContext"
 import { useCategorias } from "@/hooks/useProductos"
 import { AuthDrawer } from "@/client/components/AuthDrawer"
@@ -14,8 +14,6 @@ import {
   UserIcon,
 } from "@/client/components/icons"
 
-const claseEnlace = ({ isActive }: { isActive: boolean }) =>
-  isActive ? "nav-link active" : "nav-link"
 
 export function SiteHeader() {
   const [abierto, setAbierto] = useState(false)
@@ -66,7 +64,6 @@ export function SiteHeader() {
           </p>
           <div className="cp-topbar-links">
             <Link to="/contacto">Tiendas y contacto</Link>
-            <Link to="/adm">Panel admin</Link>
           </div>
         </div>
       </div>
@@ -100,15 +97,16 @@ export function SiteHeader() {
             className="cp-action cp-action--boton"
             onClick={() => setAuthAbierto(true)}
             aria-haspopup="dialog"
+            aria-label="Mi cuenta"
           >
             <UserIcon />
             <span>Mi cuenta</span>
           </button>
-          <Link to="/favoritos" className="cp-action">
+          <Link to="/favoritos" className="cp-action" aria-label="Favoritos">
             <HeartIcon />
             <span>Favoritos</span>
           </Link>
-          <Link to="/carrito" className="cp-action cp-action--bag">
+          <Link to="/carrito" className="cp-action cp-action--bag" aria-label={`Carrito, ${cantidadTotal} productos`}>
             <span className="cp-bag-icon">
               <BagIcon />
               <b className="cp-bag-count" data-carrito-contador>
@@ -219,9 +217,6 @@ export function SiteHeader() {
           </div>
 
           <div className="cp-mobile-utils">
-            <NavLink to="/adm" className={claseEnlace} onClick={() => setAbierto(false)}>
-              Panel admin
-            </NavLink>
             <Link to="/contacto" onClick={() => setAbierto(false)}>
               Contacto
             </Link>

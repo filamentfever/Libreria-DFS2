@@ -58,12 +58,31 @@ documentos/                documentación del proyecto
 
 - Java 21, Spring Boot 4.0.5, Spring Cloud 2025.1.2 (Eureka, Gateway, OpenFeign, Config)
 - Spring Data JPA con MySQL/MariaDB
+- JWT (HS256) para las sesiones de cliente y del panel admin
 - JUnit 5, Mockito y AssertJ para las pruebas unitarias
 - React 19, TypeScript, Vite y react-router
+
+## Autenticación con JWT
+
+- `POST /api/usuarios/login` y `POST /api/usuarios/registro` devuelven
+  `{ token, tipo: "Bearer", expiraEn, usuario }`. El front guarda el token y lo envía en
+  `Authorization: Bearer <token>`.
+- Las modificaciones de cuenta y direcciones (`PUT /api/usuarios/{id}` y las rutas de
+  `/direcciones`) exigen un JWT válido del mismo usuario. Las consultas siguen siendo públicas
+  para no romper las llamadas entre microservicios ni el flujo de invitado.
+- El panel admin (`/api/admin/**` y los endpoints de stock) usa el mismo mecanismo: el token
+  se obtiene en `POST /api/admin/acceso` y su rol es `ADMIN` o `STOCK_INTERNO`.
+- Secretos por variable de entorno:
+  - `APP_JWT_SECRET`: firma de las sesiones de cliente (mínimo 32 caracteres). Tiene un valor
+    de desarrollo por defecto; **cámbialo en producción**.
+  - `APP_ADMIN_SECRET`: firma de las sesiones administrativas (mínimo 32 caracteres).
+  - `APP_JWT_DURACION`: duración del token de cliente en segundos (por defecto 28800 = 8 h).
 
 ## Cómo correrlo
 
 Necesitas JDK 21, Maven, Node.js y MySQL o MariaDB encendido (con XAMPP funciona). Las bases `libreria_*` se crean solas la primera vez, y el usuario por defecto es `root` sin clave (se puede cambiar con las variables `DB_USER` y `DB_PASSWORD`).
+
+> ¿Prefieres no escribir comandos? Con `F5` en VS Code levantas todo. Ver [COMO-CORRER-EN-VSCODE.md](COMO-CORRER-EN-VSCODE.md).
 
 **Backend.** El orden importa: Eureka primero, el Gateway al final y los de negocio en el medio, cada uno en su terminal.
 
@@ -83,7 +102,6 @@ cd tienda-react
 npm install
 npm run dev
 ```
-
 Queda en `http://localhost:5173`. La URL del backend sale de `VITE_API_URL` (hay un `.env.example` de referencia) y por defecto apunta al Gateway en `http://localhost:8080`. En PowerShell, si `npm` da error de scripts, usa `npm.cmd` o la terminal de cmd.
 
 **Tests.** Desde `libreria-microservicios`, `mvn test` corre las pruebas de todos los módulos.

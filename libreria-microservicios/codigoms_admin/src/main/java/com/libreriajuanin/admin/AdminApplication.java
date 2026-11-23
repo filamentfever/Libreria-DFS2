@@ -1,10 +1,13 @@
 package com.libreriajuanin.admin;
 
-        import org.springframework.boot.SpringApplication;
+        import com.libreriajuanin.seguridad.ControlAcceso;
+import org.springframework.context.annotation.Import;
+import org.springframework.boot.SpringApplication;
         import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
-        @SpringBootApplication
+        @Import(ControlAcceso.class)
+@SpringBootApplication
         @EnableFeignClients
 public class AdminApplication {
 

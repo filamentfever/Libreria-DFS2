@@ -49,8 +49,10 @@ export function useInventario(q = "") {
   const crear = useCallback(async (payload: ProductoPayload) => {
     setGuardando(true)
     try {
-      await inventarioService.crear(payload)
+      const creado = await inventarioService.crear(payload)
+      setProductos((actuales) => [creado, ...actuales.filter((producto) => producto.id !== creado.id)])
       setVersion((v) => v + 1)
+      return creado
     } finally {
       setGuardando(false)
     }

@@ -86,7 +86,8 @@ cd codigoms_carrito && mvn test
 | catalogo | 31 | | resenas | 9 |
 | carrito | 15 | | notificaciones | 13 |
 | pagos | 14 | | admin | 12 |
-| pedidos | 29 | | **Total** | **172** |
+| pedidos | 29 | | seguridad-jwt | 5 |
+| **Total** | **177** | | | |
 
 Las pruebas unitarias usan Mockito: **no necesitan MySQL ni Eureka** (se pueden correr con todo apagado).
 
@@ -114,6 +115,12 @@ No hay Maven ni red en el entorno donde se generó, así que **`mvn test` no se 
 (b) la lógica real de los servicios pasa 81 comprobaciones con repositorios y clientes simulados, (c) los 13 `pom.xml` y el `application.yml` son válidos.
 Los tests con Mockito y el arranque con Eureka/Gateway se validan por primera vez en tu máquina.
 
+9. **JWT (nuevo módulo `seguridad-jwt`).** Emite y valida tokens HS256 sin dependencias externas.
+   `codigoms_usuarios` firma las sesiones de cliente con `APP_JWT_SECRET` (8 h por defecto) y
+   `seguridad-admin` firma las sesiones del panel con `APP_ADMIN_SECRET`. El front envía el token
+   como `Authorization: Bearer <token>`. Las escrituras de cuenta/direcciones validan que el
+   `sub` del token sea el id del usuario de la ruta.
+
 ## Pendiente
 
-Autenticación JWT, pagos y correos reales, conexión del front React a las APIs (reemplazar `localStorage` por `fetch` al Gateway), reseñas y notificaciones disparadas automáticamente desde pedidos/usuarios.
+Pagos y correos reales, conexión del front React a las APIs (reemplazar `localStorage` por `fetch` al Gateway), reseñas y notificaciones disparadas automáticamente desde pedidos/usuarios.

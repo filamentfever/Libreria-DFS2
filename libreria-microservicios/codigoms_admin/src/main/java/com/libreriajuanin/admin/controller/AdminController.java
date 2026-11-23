@@ -1,5 +1,6 @@
 package com.libreriajuanin.admin.controller;
 
+import com.libreriajuanin.seguridad.RequiereAcceso;
 import com.libreriajuanin.admin.dto.DashboardDTO;
 import com.libreriajuanin.admin.dto.EstadoStockDTO;
 import com.libreriajuanin.admin.dto.ProductoVendidoDTO;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+@RequiereAcceso
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {

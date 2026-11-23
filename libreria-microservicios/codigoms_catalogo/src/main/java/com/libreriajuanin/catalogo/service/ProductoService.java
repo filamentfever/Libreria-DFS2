@@ -374,6 +374,11 @@ public class ProductoService {
                 e.put("sku", "Ya existe un producto con ese SKU.");
             }
         }
+        validarLongitud(e, "nombre", "El nombre", d.getNombre(), 255);
+        validarLongitud(e, "sku", "El SKU", d.getSku(), 255);
+        validarLongitud(e, "descripcion", "La descripción", d.getDescripcion(), 1000);
+        validarLongitud(e, "marca", "La marca", d.getMarca(), 255);
+        validarLongitud(e, "imagen", "La ruta de imagen", d.getImagen(), 255);
         if (d.getPrecio() == null || d.getPrecio().signum() <= 0) {
             e.put("precio", "El precio debe ser mayor a 0.");
         }
@@ -386,6 +391,12 @@ public class ProductoService {
             e.put("subcategoria", "La subcategoría no pertenece a la categoría.");
         }
         if (!e.isEmpty()) throw new ValidacionException(e);
+    }
+
+    private void validarLongitud(Map<String, String> errores, String campo, String etiqueta, String valor, int maximo) {
+        if (valor != null && valor.trim().length() > maximo) {
+            errores.put(campo, etiqueta + " admite hasta " + maximo + " caracteres.");
+        }
     }
 
     private void aplicar(Producto p, ProductoRequestDTO d) {

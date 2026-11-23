@@ -1,7 +1,8 @@
 // Panel lateral de cuenta: iniciar sesión, crear cuenta y recuperar contraseña.
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Link } from "react-router"
-import { ApiError, mensajeDeError } from "@/services/api"
+import { api, ApiError, mensajeDeError } from "@/services/api"
+import { guardarSesionAdmin, type SesionAdmin } from "@/services/sesionAdmin"
 import {
   esSesionManual,
   guardarSesionManual,
@@ -21,7 +22,7 @@ interface Props {
 
 const CLAVE_RECORDAR = "libreria.auth.recordarme"
 
-function sesionDesdeUsuario(usuario: Usuario, password: string): Sesion {
+function sesionDesdeUsuario(usuario: Usuario, password: string, token?: string): Sesion {
   return {
     nombre: usuario.nombre,
     username: usuario.username,
@@ -29,6 +30,18 @@ function sesionDesdeUsuario(usuario: Usuario, password: string): Sesion {
     rut: usuario.rut,
     telefono: usuario.telefono ?? "",
     password,
+    token,
+  }
+}
+
+/** Si el correo no es de un cliente, prueba con la cuenta de administración (/adm). */
+async function accesoAdmin(correo: string, password: string): Promise<SesionAdmin | null> {
+  try {
+    return await api.post<SesionAdmin>("/api/admin/acceso", { email: correo, password })
+  } catch (ex) {
+    // 503 = panel sin configurar, 429 = demasiados intentos: ese mensaje es más útil.
+    if (ex instanceof ApiError && (ex.status === 503 || ex.status === 429)) throw ex
+    return null
   }
 }
 
@@ -119,12 +132,24 @@ export function AuthDrawer({ abierto, onCerrar }: Props) {
       return
     }
     setEnviando(true)
+    const correo = login.correo.trim()
     try {
-      const usuario = await usuariosService.login(login.correo.trim(), login.password)
-      localStorage.setItem(CLAVE_RECORDAR, recordarme ? "1" : "0")
-      guardarSesionManual(sesionDesdeUsuario(usuario, login.password))
-      onCerrar()
-      window.location.assign("/perfil")
+      try {
+        // 1) Cuenta de cliente (microservicio de usuarios)
+        const respuesta = await usuariosService.login(correo, login.password)
+        localStorage.setItem(CLAVE_RECORDAR, recordarme ? "1" : "0")
+        guardarSesionManual(sesionDesdeUsuario(respuesta.usuario, login.password, respuesta.token))
+        onCerrar()
+        window.location.assign("/perfil")
+        return
+      } catch (errorCliente) {
+        // 2) Si no es cliente, puede ser la cuenta del panel de administración
+        const admin = await accesoAdmin(correo, login.password)
+        if (!admin) throw errorCliente
+        guardarSesionAdmin(admin)
+        onCerrar()
+        window.location.assign("/adm")
+      }
     } catch (ex) {
       capturarError(ex)
     } finally {
@@ -151,7 +176,7 @@ export function AuthDrawer({ abierto, onCerrar }: Props) {
           .split("@")[0]
           .replace(/[^a-zA-Z0-9._-]/g, "")
           .toLowerCase() || `cliente${Date.now()}`
-      const usuario = await usuariosService.registrar({
+      const respuesta = await usuariosService.registrar({
         nombre: registro.nombre.trim(),
         username: nombreUsuario,
         rut: registro.rut.trim(),
@@ -160,7 +185,7 @@ export function AuthDrawer({ abierto, onCerrar }: Props) {
         password: registro.password,
         passwordConfirmacion: registro.confirmacion,
       })
-      guardarSesionManual(sesionDesdeUsuario(usuario, registro.password))
+      guardarSesionManual(sesionDesdeUsuario(respuesta.usuario, registro.password, respuesta.token))
       onCerrar()
       window.location.assign("/perfil")
     } catch (ex) {

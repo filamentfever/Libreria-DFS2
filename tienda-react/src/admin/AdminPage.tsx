@@ -142,18 +142,34 @@ export const AdminPage = () => {
 
   const guardarProducto = async (evento: FormEvent): Promise<void> => {
     evento.preventDefault()
+    if (guardando) return
     setErrorAccion("")
+    setMensaje("")
+    const precio = Number(form.precio)
+    const stock = Number(form.stock)
+    if (!form.nombre.trim() || !form.sku.trim()) {
+      setErrorAccion("Ingresa el nombre y el SKU del producto.")
+      return
+    }
+    if (!form.precio.trim() || !Number.isFinite(precio) || precio <= 0) {
+      setErrorAccion("El precio debe ser mayor que cero.")
+      return
+    }
+    if (!form.stock.trim() || !Number.isSafeInteger(stock) || stock < 0 || stock > 2147483647) {
+      setErrorAccion("El stock debe ser un número entero entre 0 y 2.147.483.647.")
+      return
+    }
     const payload: ProductoPayload = {
       sku: form.sku.trim(),
       nombre: form.nombre.trim(),
       descripcion: form.descripcion.trim(),
-      precio: Math.max(0, Number(form.precio) || 0),
+      precio: precio,
       categoria: form.categoria || categorias[0]?.nombre || "Sin categoría",
       subcategoria: form.subcategoria.trim() || null,
       marca: form.marca.trim() || null,
       colores: productoEditado?.colores ?? [],
       imagen: form.imagen.trim() || null,
-      stock: Math.max(0, Number(form.stock) || 0),
+      stock: stock,
     }
 
     try {
@@ -161,8 +177,9 @@ export const AdminPage = () => {
         await actualizar(productoEditado.id, payload)
         setMensaje("Producto actualizado.")
       } else {
-        await crear(payload)
-        setMensaje("Producto creado.")
+        const creado = await crear(payload)
+        setBusqueda("")
+        setMensaje(`Producto «${creado.nombre}» creado correctamente (SKU: ${creado.sku}).`)
       }
       setModalProducto(false)
       recargarAdmin()
@@ -244,8 +261,8 @@ export const AdminPage = () => {
 
         {(mensaje || errorAccion || errorAdmin || errorInventario || errorPedidos) && (
           <div style={{ marginBottom: "1rem" }}>
-            {mensaje && <p className="alerta alerta-ok">{mensaje}</p>}
-            {errorAccion && <p className="alerta alerta-error">{errorAccion}</p>}
+            {mensaje && <p className="alerta alerta-ok" role="status">{mensaje}</p>}
+            {errorAccion && !modalProducto && <p className="alerta alerta-error" role="alert">{errorAccion}</p>}
             {errorAdmin && <p className="alerta alerta-error">Dashboard: {errorAdmin}</p>}
             {errorInventario && <p className="alerta alerta-error">Inventario: {errorInventario}</p>}
             {errorPedidos && <p className="alerta alerta-error">Pedidos: {errorPedidos}</p>}
@@ -683,7 +700,7 @@ export const AdminPage = () => {
                     />
                   </div>
                   <div className="modal-body">
-                    {errorAccion && <p className="alerta alerta-error">{errorAccion}</p>}
+                    {errorAccion && <p className="alerta alerta-error" role="alert">{errorAccion}</p>}
 
                     <div className="form-field">
                       <label htmlFor="producto-nombre">Nombre</label>
@@ -710,7 +727,7 @@ export const AdminPage = () => {
                       <select
                         id="producto-categoria"
                         value={form.categoria}
-                        onChange={(e) => setForm((f) => ({ ...f, categoria: e.target.value }))}
+                        onChange={(e) => setForm((f) => ({ ...f, categoria: e.target.value, subcategoria: "" }))}
                         required
                       >
                         {categorias.map((categoria) => (
@@ -722,12 +739,16 @@ export const AdminPage = () => {
                     </div>
                     <div className="form-field">
                       <label htmlFor="producto-subcategoria">Subcategoría (opcional)</label>
-                      <input
-                        type="text"
+                      <select
                         id="producto-subcategoria"
                         value={form.subcategoria}
                         onChange={(e) => setForm((f) => ({ ...f, subcategoria: e.target.value }))}
-                      />
+                      >
+                        <option value="">Sin subcategoría</option>
+                        {categorias.find((categoria) => categoria.nombre === form.categoria)?.subcategorias.map((nombre) => (
+                          <option key={nombre} value={nombre}>{nombre}</option>
+                        ))}
+                      </select>
                     </div>
                     <div className="form-field">
                       <label htmlFor="producto-marca">Marca (opcional)</label>
@@ -747,8 +768,8 @@ export const AdminPage = () => {
                         onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
                       />
                     </div>
-                    <div style={{ display: "flex", gap: "1rem" }}>
-                      <div className="form-field" style={{ flex: 1 }}>
+                    <div className="producto-medidas">
+                      <div className="form-field">
                         <label htmlFor="producto-precio">Precio (CLP)</label>
                         <input
                           type="number"
@@ -759,7 +780,7 @@ export const AdminPage = () => {
                           required
                         />
                       </div>
-                      <div className="form-field" style={{ flex: 1 }}>
+                      <div className="form-field">
                         <label htmlFor="producto-stock">Stock</label>
                         <input
                           type="number"

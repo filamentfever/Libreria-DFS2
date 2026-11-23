@@ -1,5 +1,6 @@
 package com.libreriajuanin.pedidos.controller;
 
+import com.libreriajuanin.seguridad.RequiereAcceso;
 import com.libreriajuanin.pedidos.dto.CheckoutRequestDTO;
 import com.libreriajuanin.pedidos.dto.ComprobanteTransferenciaRequestDTO;
 import com.libreriajuanin.pedidos.dto.CotizacionEnvioDTO;
@@ -40,6 +41,7 @@ public class PedidoController {
     }
 
     /** Panel admin: ?estado=ENVIADO&desde=2026-03-01&hasta=2026-03-31 */
+    @RequiereAcceso
     @GetMapping
     public List<PedidoResponseDTO> listar(
             @RequestParam(name = "estado", required = false) String estado,
@@ -76,6 +78,7 @@ public class PedidoController {
         return pedidoService.cotizarEnvio(comuna);
     }
 
+    @RequiereAcceso
     @PatchMapping("/{id}/estado")
     public PedidoResponseDTO cambiarEstado(@PathVariable("id") Long id, @RequestBody EstadoRequestDTO dto) {
         return pedidoService.cambiarEstado(id, dto.getEstado());
