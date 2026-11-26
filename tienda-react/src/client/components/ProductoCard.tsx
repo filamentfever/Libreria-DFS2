@@ -1,3 +1,4 @@
+import { ImagenTienda } from "@/client/components/ImagenTienda"
 // Tarjeta de producto estilo librería: portada, autor, precio y compra rápida.
 import { useState } from "react"
 import { Link } from "react-router"
@@ -49,7 +50,7 @@ export function ProductoCard({ producto, permitirFavorito = true }: Props) {
     <article className="product-card">
       <div className="card-media">
         <Link to={`/producto/${producto.slug}`} className="card-media-link">
-          <img src={imagenProducto(producto)} alt={producto.nombre} loading="lazy" />
+          <ImagenTienda src={imagenProducto(producto)} alt={producto.nombre} loading="lazy" />
         </Link>
 
         <div className="card-badges">
@@ -79,7 +80,7 @@ export function ProductoCard({ producto, permitirFavorito = true }: Props) {
         <p className="price">{formatoPrecio(producto.precio)}</p>
         <p className="card-meta">
           <span>{producto.categoria}</span>
-          {ultimasUnidades && <span className="stock-note">Últimas unidades</span>}
+          {!sinStock && <span className="stock-note">{ultimasUnidades ? "Últimas unidades" : "Disponible"}</span>}
         </p>
       </div>
 
@@ -93,8 +94,8 @@ export function ProductoCard({ producto, permitirFavorito = true }: Props) {
           {etiquetaBoton}
         </button>
 
-        {aviso && <p className="mini-aviso ok">{aviso}</p>}
-        {error && <p className="mini-aviso error">{error}</p>}
+        {aviso && <p className="mini-aviso ok" role="status">{aviso}</p>}
+        {error && <p className="mini-aviso error" role="alert">{error}</p>}
       </div>
     </article>
   )

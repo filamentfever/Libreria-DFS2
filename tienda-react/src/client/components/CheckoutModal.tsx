@@ -1,6 +1,6 @@
 // Modal de pago del carrito: entrega, cupón, tarjeta/transferencia y checkout real
 // contra MSCI-PEDIDOS (que orquesta carrito, catálogo y pagos).
-import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { Link } from "react-router"
 import { useCarrito } from "@/client/context/CarritoContext"
 import { useUsuarios } from "@/hooks/useUsuarios"
@@ -49,6 +49,10 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
     vencimiento: "",
     cvv: "",
   })
+  const modal = useRef<HTMLDivElement>(null)
+  const enviando = useRef(false)
+  const intento = useRef<{ carritoId: number; clave: string } | null>(null)
+  const [campoError, setCampoError] = useState<"direccion" | "sucursal" | "tarjeta" | null>(null)
   const [error, setError] = useState("")
   const [pedido, setPedido] = useState<Pedido | null>(null)
 
@@ -73,34 +77,64 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
     if (!abierto) return
     setPaso("formulario")
     setError("")
+    setCampoError(null)
     setPedido(null)
     setCuponCodigo("")
   }, [abierto])
 
-  const descuento = cupon?.valido
+  useEffect(() => {
+    if (!abierto) return
+    const focoAnterior = document.activeElement
+    const overflowAnterior = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    modal.current?.focus()
+    return () => {
+      document.body.style.overflow = overflowAnterior
+      if (focoAnterior instanceof HTMLElement) focoAnterior.focus()
+    }
+  }, [abierto])
+
+  useEffect(() => {
+    if (abierto) modal.current?.focus()
+  }, [abierto, paso])
+
+  const cuponAplicado = cupon?.valido && cupon.codigo?.toUpperCase() === cuponCodigo.trim().toUpperCase()
+  const descuento = cuponAplicado && cupon
     ? Math.round((total * cupon.porcentaje) / 100)
     : 0
   const costoEnvio = entrega === "DOMICILIO" ? (cotizacion?.costo ?? 0) : 0
+  const faltaCotizacion = entrega === "DOMICILIO" && (cotizando || !cotizacion || Boolean(errorCotizacion))
   const totalFinal = Math.max(0, total - descuento + costoEnvio)
 
   const cerrar = (): void => {
+    if (enviando.current) return
     setPaso("formulario")
     onCerrar()
   }
 
   const manejarSubmit = async (evento: FormEvent): Promise<void> => {
     evento.preventDefault()
+    if (enviando.current) return
     setError("")
+    setCampoError(null)
 
     if (!carrito || items.length === 0) {
       setError("Tu carrito está vacío.")
       return
     }
+    if (entrega === "DOMICILIO" && (cotizando || !cotizacion || errorCotizacion)) {
+      setError("Espera una cotización válida antes de confirmar el despacho.")
+      return
+    }
     if (entrega === "DOMICILIO" && !direccion.trim()) {
+      setCampoError("direccion")
+      document.getElementById("nuevaDireccion")?.focus()
       setError("Indica la dirección de despacho.")
       return
     }
     if (entrega === "RETIRO" && !sucursal.trim()) {
+      setCampoError("sucursal")
+      document.getElementById("sucursal-retiro")?.focus()
       setError("Indica la sucursal de retiro.")
       return
     }
@@ -111,23 +145,35 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
         !/^(0[1-9]|1[0-2])\/\d{2}$/.test(tarjeta.vencimiento) ||
         !/^\d{3,4}$/.test(tarjeta.cvv))
     ) {
+      setCampoError("tarjeta")
+      document.getElementById("pago-nombre")?.focus()
       setError("Revisa los datos de la tarjeta: titular, número, vencimiento MM/AA y CVV.")
       return
     }
 
+    enviando.current = true
     setPaso("procesando")
     try {
+      if (intento.current?.carritoId !== carrito.id) {
+        const clave = sessionStorage.getItem(`libreria.compra.${carrito.id}`) ?? crypto.randomUUID()
+        sessionStorage.setItem(`libreria.compra.${carrito.id}`, clave)
+        intento.current = { carritoId: carrito.id, clave }
+      }
       const payload: CheckoutPayload = {
+        intentoCompra: intento.current.clave,
+        totalEsperado: totalFinal,
         carritoId: carrito.id,
         medioPago,
         entrega,
-        cuponCodigo: cuponCodigo.trim() || undefined,
+        cuponCodigo: cuponAplicado ? cuponCodigo.trim() : undefined,
         ...(entrega === "DOMICILIO"
           ? { comuna, direccion: direccion.trim() }
           : { sucursal: sucursal.trim() }),
         ...(medioPago === "TARJETA" ? { tarjeta } : {}),
       }
       const creado = await pedidosService.crear(payload)
+      sessionStorage.removeItem(`libreria.compra.${carrito.id}`)
+      intento.current = null
       setPedido(creado)
       await recargar()
       setPaso("resultado")
@@ -135,6 +181,8 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
     } catch (ex) {
       setError(mensajeDeError(ex))
       setPaso("formulario")
+    } finally {
+      enviando.current = false
     }
   }
 
@@ -148,7 +196,29 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-pago-titulo"
+        ref={modal}
+        aria-label="Confirmar compra"
+        onKeyDown={(evento) => {
+          if (evento.key === "Escape") {
+            evento.preventDefault()
+            cerrar()
+          }
+          if (evento.key !== "Tab") return
+          const controles = Array.from(evento.currentTarget.querySelectorAll<HTMLElement>(
+            "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)",
+          )).filter((control) => control.getClientRects().length > 0)
+          const primero = controles[0]
+          const ultimo = controles.at(-1)
+          if (!primero || !ultimo) {
+            evento.preventDefault()
+          } else if (evento.shiftKey && (document.activeElement === primero || document.activeElement === modal.current)) {
+            evento.preventDefault()
+            ultimo.focus()
+          } else if (!evento.shiftKey && document.activeElement === ultimo) {
+            evento.preventDefault()
+            primero.focus()
+          }
+        }}
       >
         <div className="modal-dialog modal-dialog-centered">
           <div className="modal-content">
@@ -167,8 +237,8 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
                 </div>
 
                 <div className="modal-body">
-                  {(error || errorPago) && (
-                    <p className="alerta alerta-error">{error || errorPago}</p>
+                  {((error && !campoError) || errorPago) && (
+                    <p className="alerta alerta-error" role="alert">{(!campoError && error) || errorPago}</p>
                   )}
 
                   <div className="card mb-4">
@@ -205,14 +275,18 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
 
                       {entrega === "RETIRO" ? (
                         <div className="p-3 border rounded bg-light">
-                          <h6 className="mb-2">Sucursal de retiro</h6>
+                          <label className="form-label fw-semibold" htmlFor="sucursal-retiro">Sucursal de retiro</label>
                           <input
                             type="text"
                             className="form-control"
+                            id="sucursal-retiro"
+                            aria-invalid={campoError === "sucursal"}
+                            aria-describedby={campoError === "sucursal" ? "checkout-error-sucursal" : undefined}
                             value={sucursal}
                             onChange={(e) => setSucursal(e.target.value)}
                             placeholder="Ej: Sucursal Centro"
                           />
+                          {campoError === "sucursal" && <p id="checkout-error-sucursal" role="alert" className="mini-aviso error">{error}</p>}
                           <p className="form-note mb-0">
                             Te avisaremos cuando tu pedido esté listo para retiro.
                           </p>
@@ -271,12 +345,15 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
                           </label>
                           <input
                             id="nuevaDireccion"
+                            aria-invalid={campoError === "direccion"}
+                            aria-describedby={campoError === "direccion" ? "checkout-error-direccion" : undefined}
                             type="text"
                             className="form-control"
                             value={direccion}
                             onChange={(e) => setDireccion(e.target.value)}
                             placeholder="Ej: Av. Los Leones 123, depto. 45"
                           />
+                          {campoError === "direccion" && <p id="checkout-error-direccion" role="alert" className="mini-aviso error">{error}</p>}
 
                           {cotizando && <p className="form-note">Cotizando envío…</p>}
                           {cotizacion && (
@@ -300,7 +377,7 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
                     </div>
                     <div className="checkout-total-row">
                       <span>Envío</span>
-                      <span>{costoEnvio === 0 ? "Gratis / retiro" : formatoPrecio(costoEnvio)}</span>
+                      <span>{faltaCotizacion ? "Por calcular" : entrega === "RETIRO" ? "Retiro gratis" : formatoPrecio(costoEnvio)}</span>
                     </div>
                     {descuento > 0 && (
                       <div className="checkout-total-row descuento">
@@ -310,7 +387,7 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
                     )}
                     <div className="checkout-total-row total">
                       <span>Total a pagar</span>
-                      <span>{formatoPrecio(totalFinal)}</span>
+                      <span>{faltaCotizacion ? "Por calcular" : formatoPrecio(totalFinal)}</span>
                     </div>
                   </div>
 
@@ -332,7 +409,7 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
                         Aplicar
                       </button>
                     </div>
-                    {cupon && (
+                    {cupon && cupon.codigo?.toUpperCase() === cuponCodigo.trim().toUpperCase() && (
                       <p className={`mini-aviso ${cupon.valido ? "ok" : "error"}`}>
                         {cupon.mensaje}
                       </p>
@@ -376,6 +453,8 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
                         <input
                           type="text"
                           id="pago-nombre"
+                            aria-invalid={campoError === "tarjeta"}
+                            aria-describedby={campoError === "tarjeta" ? "checkout-error-tarjeta" : undefined}
                           placeholder="Como aparece en la tarjeta"
                           value={tarjeta.titular}
                           onChange={(e) =>
@@ -383,6 +462,7 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
                           }
                           required
                         />
+                          {campoError === "tarjeta" && <p id="checkout-error-tarjeta" role="alert" className="mini-aviso error">{error}</p>}
                       </div>
 
                       <div className="form-field">
@@ -477,7 +557,7 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
                   <button type="button" className="btn btn-secondary" onClick={cerrar}>
                     Cancelar
                   </button>
-                  <button type="submit" className="btn btn-primary">
+                  <button type="submit" className="btn btn-primary" disabled={faltaCotizacion}>
                     {medioPago === "TARJETA" ? "Pagar ahora" : "Crear pedido"}
                   </button>
                 </div>
@@ -494,16 +574,16 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
                   <span className="visually-hidden">Procesando...</span>
                 </div>
                 <p style={{ marginTop: "1.25rem", fontWeight: 600 }}>
-                  Procesando tu pago simulado...
+                  {medioPago === "TARJETA" ? "Procesando el pago simulado…" : "Registrando tu pedido…"}
                 </p>
               </div>
             )}
 
             {paso === "resultado" && pedido && (
-              <div className="text-center" style={{ padding: "2.5rem 1.5rem" }}>
+              <div className="text-center" role="status" style={{ padding: "2.5rem 1.5rem" }}>
                 <div style={{ fontSize: "2.5rem" }}>✅</div>
                 <h5 style={{ marginTop: "0.75rem" }}>
-                  {pedido.pagoConfirmado ? "¡Pago simulado exitoso!" : "Pedido registrado"}
+                  {pedido.pagoConfirmado ? "Pago simulado confirmado" : "Pedido recibido · transferencia pendiente"}
                 </h5>
                 <p style={{ color: "var(--color-text-muted)" }}>
                   N.º de pedido: <strong>{pedido.numero}</strong>

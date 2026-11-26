@@ -13,6 +13,8 @@ export const CatalogoPage = () => {
   const q = params.get("q") ?? ""
   const pagina = Number(params.get("pagina") ?? "1") || 1
 
+  const [filtrosAbiertos, setFiltrosAbiertos] = useState(false)
+  const filtrosActivos = [categoria, orden, q].filter(Boolean).length
   const [texto, setTexto] = useState(q)
 
   useEffect(() => {
@@ -36,7 +38,9 @@ export const CatalogoPage = () => {
     tamano: 12,
   })
 
-  const paginas = Array.from({ length: Math.max(1, totalPaginas) }, (_, i) => i + 1)
+  const actual = Math.min(Math.max(1, pagina), Math.max(1, totalPaginas))
+  const paginas = [...new Set([1, actual - 1, actual, actual + 1, totalPaginas])]
+    .filter((n) => n >= 1 && n <= totalPaginas).sort((a, b) => a - b)
 
   return (
     <section>
@@ -47,11 +51,18 @@ export const CatalogoPage = () => {
 
         <h1 className="section-title">Catálogo de productos</h1>
 
+        <button type="button" className="btn btn-secondary filtros-movil"
+          aria-expanded={filtrosAbiertos} aria-controls="filtros-catalogo"
+          onClick={() => setFiltrosAbiertos(!filtrosAbiertos)}>
+          {filtrosAbiertos ? "Ocultar filtros" : "Filtrar y ordenar"}{filtrosActivos > 0 ? ` (${filtrosActivos})` : ""}
+        </button>
         <form
-          className="filters"
+          id="filtros-catalogo"
+          className={`filters filtros-catalogo${filtrosAbiertos ? " abiertos" : ""}`}
           onSubmit={(e) => {
             e.preventDefault()
             aplicar({ q: texto.trim() || undefined, pagina: 1 })
+            setFiltrosAbiertos(false)
           }}
         >
           <div>
@@ -120,8 +131,7 @@ export const CatalogoPage = () => {
 
         {error && (
           <p className="alerta alerta-error">
-            No se pudo cargar el catálogo: {error}. ¿Está corriendo el API Gateway en el puerto
-            8080?
+            No pudimos cargar los productos. Intenta recargar la página.
           </p>
         )}
 
@@ -131,7 +141,7 @@ export const CatalogoPage = () => {
 
         {!cargando && !error && productos.length > 0 && (
           <>
-            <p className="resultado-conteo">
+            <p className="resultado-conteo" role="status">
               {total} producto{total === 1 ? "" : "s"} encontrado{total === 1 ? "" : "s"}
             </p>
 
@@ -146,8 +156,8 @@ export const CatalogoPage = () => {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={pagina <= 1}
-                  onClick={() => aplicar({ pagina: Math.max(1, pagina - 1) })}
+                  disabled={actual <= 1}
+                  onClick={() => aplicar({ pagina: Math.max(1, actual - 1) })}
                 >
                   Anterior
                 </button>
@@ -156,7 +166,7 @@ export const CatalogoPage = () => {
                     key={numero}
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    aria-current={numero === pagina ? "page" : undefined}
+                    aria-current={numero === actual ? "page" : undefined}
                     onClick={() => aplicar({ pagina: numero })}
                   >
                     {numero}
@@ -165,8 +175,8 @@ export const CatalogoPage = () => {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={pagina >= totalPaginas}
-                  onClick={() => aplicar({ pagina: Math.min(totalPaginas, pagina + 1) })}
+                  disabled={actual >= totalPaginas}
+                  onClick={() => aplicar({ pagina: Math.min(totalPaginas, actual + 1) })}
                 >
                   Siguiente
                 </button>

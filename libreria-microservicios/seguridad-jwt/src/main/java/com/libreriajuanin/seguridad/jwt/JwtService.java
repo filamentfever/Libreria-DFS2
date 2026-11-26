@@ -4,8 +4,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -94,6 +96,25 @@ public final class JwtService {
     }
 
     /**
+     * Emite un token con audiencia y roles explícitos. Es el método que usa
+     * {@link ValidadorSesiones}; el método anterior queda para los tokens de cliente clásicos.
+     */
+    public SesionJwt emitir(String sujeto, String rol, long segundos, String audiencia,
+                            List<String> roles, Map<String, String> datos) {
+        if (audiencia == null || audiencia.isBlank()) {
+            throw new IllegalArgumentException("La audiencia del token es obligatoria");
+        }
+        Map<String, String> extra = new LinkedHashMap<>();
+        if (datos != null) extra.putAll(datos);
+        extra.put("aud", audiencia);
+        String listaRoles = roles == null || roles.isEmpty()
+                ? rol
+                : String.join(",", roles.stream().filter(r -> r != null && !r.isBlank()).toList());
+        extra.put("roles", listaRoles.isEmpty() ? rol : listaRoles);
+        return emitir(sujeto, rol, segundos, extra);
+    }
+
+    /**
      * Verifica firma, emisor y vencimiento.
      *
      * @throws JwtInvalidoException si el token no es válido
@@ -155,7 +176,12 @@ public final class JwtService {
         if (sujeto == null || sujeto.isBlank() || rol == null || rol.isBlank()) {
             throw new JwtInvalidoException("El token no tiene sujeto o rol.");
         }
-        return new TokenJwt(sujeto, rol, emitido == null ? 0 : emitido, expira);
+        String audiencia = leerTexto(payload, "aud");
+        String textoRoles = leerTexto(payload, "roles");
+        List<String> roles = textoRoles == null || textoRoles.isBlank()
+                ? List.of(rol)
+                : Arrays.stream(textoRoles.split(",")).map(String::trim).filter(r -> !r.isEmpty()).toList();
+        return new TokenJwt(sujeto, rol, emitido == null ? 0 : emitido, expira, audiencia, roles);
     }
 
     // --------------------------------------------------------------- interno

@@ -1,3 +1,4 @@
+import { ImagenTienda } from "@/client/components/ImagenTienda"
 // Portada estilo librería: hero, carrusel de novedades, categorías y recomendados.
 import { useRef } from "react"
 import { Link } from "react-router"
@@ -157,7 +158,7 @@ export const HomePage = () => {
             </div>
           </div>
           <div className="cp-hero-media">
-            <img src="/img/imagendestaca.jpg" alt="Útiles y cuadernos de Librería Juanin" />
+            <ImagenTienda src="/img/imagendestaca.jpg" fetchPriority="high" sizes="(max-width: 992px) 100vw, 50vw" alt="Útiles y cuadernos de Librería Juanin" />
             <span className="cp-hero-caption">Papelería para todos los días</span>
           </div>
         </div>
@@ -197,7 +198,7 @@ export const HomePage = () => {
                     Ver productos <ArrowRightIcon />
                   </em>
                 </div>
-                <img
+                <ImagenTienda
                   src={imagenesCategoria[categoria.nombre] ?? "/img/imagendestaca.jpg"}
                   alt=""
                   loading="lazy"
@@ -227,7 +228,7 @@ export const HomePage = () => {
               </Link>
             </div>
             <div className="cp-promo-media">
-              <img src="/img/libroaura.jpg" alt="Libro destacado de la librería" loading="lazy" />
+              <ImagenTienda src="/img/libroaura.jpg" alt="Libro destacado de la librería" loading="lazy" />
               <span className="cp-promo-tag">Recomendado del mes</span>
             </div>
           </div>

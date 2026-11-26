@@ -29,15 +29,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class PedidoController {
 
     private final PedidoService pedidoService;
+    private final com.libreriajuanin.pedidos.service.ConfirmacionCompra confirmacion;
 
-    public PedidoController(PedidoService pedidoService) {
+    public PedidoController(PedidoService pedidoService,
+                            com.libreriajuanin.pedidos.service.ConfirmacionCompra confirmacion) {
+        this.confirmacion = confirmacion;
         this.pedidoService = pedidoService;
     }
 
     /** Checkout: toma el carrito, cobra, crea el pedido, descuenta stock y vacía el carrito. */
     @PostMapping
-    public ResponseEntity<PedidoResponseDTO> crear(@RequestBody CheckoutRequestDTO dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(pedidoService.crearPedido(dto));
+    public ResponseEntity<PedidoResponseDTO> crear(@RequestBody CheckoutRequestDTO dto,
+            @org.springframework.web.bind.annotation.RequestHeader(name = "Idempotency-Key", required = false) String clave) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(confirmacion.confirmar(dto, clave == null ? dto.getIntentoCompra() : clave));
     }
 
     /** Panel admin: ?estado=ENVIADO&desde=2026-03-01&hasta=2026-03-31 */

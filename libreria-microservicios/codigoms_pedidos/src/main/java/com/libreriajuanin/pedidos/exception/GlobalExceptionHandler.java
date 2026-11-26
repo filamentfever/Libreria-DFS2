@@ -26,6 +26,11 @@ public class GlobalExceptionHandler {
         return cuerpo(HttpStatus.BAD_REQUEST, "Hay datos inválidos.", ex.getErrores());
     }
 
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> estadoHttp(org.springframework.web.server.ResponseStatusException ex) {
+        return cuerpo(HttpStatus.valueOf(ex.getStatusCode().value()), ex.getReason(), null);
+    }
+
     private ResponseEntity<Map<String, Object>> cuerpo(HttpStatus estado, String mensaje, Map<String, String> errores) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("estado", estado.value());

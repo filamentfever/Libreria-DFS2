@@ -3,6 +3,15 @@ package com.libreriajuanin.pedidos.dto;
 public class CheckoutRequestDTO {
 
     private Long carritoId;
+    private String intentoCompra;
+    private java.math.BigDecimal totalEsperado;
+
+    public java.math.BigDecimal getTotalEsperado() { return totalEsperado; }
+    public void setTotalEsperado(java.math.BigDecimal totalEsperado) { this.totalEsperado = totalEsperado; }
+
+    public String getIntentoCompra() { return intentoCompra; }
+    public void setIntentoCompra(String intentoCompra) { this.intentoCompra = intentoCompra; }
+
     private String medioPago;
     private String cuponCodigo;
     private String entrega;

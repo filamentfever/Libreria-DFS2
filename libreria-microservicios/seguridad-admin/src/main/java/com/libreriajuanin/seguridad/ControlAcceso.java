@@ -1,45 +1,58 @@
 package com.libreriajuanin.seguridad;
 
+import com.libreriajuanin.seguridad.jwt.ConfiguracionJwt;
 import com.libreriajuanin.seguridad.jwt.JwtInvalidoException;
-import com.libreriajuanin.seguridad.jwt.JwtService;
+import com.libreriajuanin.seguridad.jwt.SesionAutenticada;
+import com.libreriajuanin.seguridad.jwt.ValidadorSesiones;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import org.springframework.beans.factory.annotation.Value;
+import java.util.List;
+import java.util.Map;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * Protege los endpoints marcados con {@link RequiereAcceso} usando JWT (HS256).
- *
- * <p>El token se envía en {@code Authorization: Bearer &lt;jwt&gt;} y su claim {@code rol}
- * debe coincidir con el tipo indicado en la anotación.</p>
+ * Protege los endpoints marcados con {@link RequiereAcceso} usando el validador común de
+ * {@code seguridad-jwt}. Antes este módulo tenía su propio {@code JwtService} con otro secreto;
+ * ahora solo adapta la anotación al {@link ValidadorSesiones} compartido con el Gateway.
  */
 @Configuration(proxyBeanMethods = false)
+@Import(ConfiguracionJwt.class)
 public class ControlAcceso implements WebMvcConfigurer {
-    private final JwtService jwt;
+    private final ValidadorSesiones validador;
 
-    public ControlAcceso(@Value("${APP_ADMIN_SECRET:}") String secreto) {
-        this.jwt = new JwtService(secreto);
+    public ControlAcceso(ValidadorSesiones validador) {
+        this.validador = validador;
     }
 
+    /** Sigue exigiendo APP_ADMIN_SECRET para habilitar el panel, como antes. */
     public boolean configurado() {
-        return jwt.configurado();
+        return validador.adminConfigurado();
     }
 
     public String emitir(RequiereAcceso.Tipo tipo, long segundos) {
         if (!configurado()) throw new IllegalStateException("Falta configurar APP_ADMIN_SECRET");
-        return jwt.emitir("admin", tipo.name(), segundos).token();
+        String audiencia = tipo == RequiereAcceso.Tipo.STOCK_INTERNO
+                ? ValidadorSesiones.AUD_SERVICIO
+                : ValidadorSesiones.AUD_ADMIN;
+        return validador.emitirToken("admin", tipo.name(), segundos, audiencia,
+                List.of(tipo.name()), Map.of());
     }
 
     private boolean valido(String cabecera, RequiereAcceso.Tipo tipo) {
         if (!configurado() || cabecera == null || !cabecera.startsWith("Bearer ")) return false;
+        String audiencia = tipo == RequiereAcceso.Tipo.STOCK_INTERNO
+                ? ValidadorSesiones.AUD_SERVICIO
+                : ValidadorSesiones.AUD_ADMIN;
         try {
-            return tipo.name().equals(jwt.validar(cabecera.substring(7)).rol());
+            SesionAutenticada sesion = validador.validar(cabecera, audiencia);
+            return sesion.tieneRol(tipo.name());
         } catch (JwtInvalidoException ex) {
             return false;
         }

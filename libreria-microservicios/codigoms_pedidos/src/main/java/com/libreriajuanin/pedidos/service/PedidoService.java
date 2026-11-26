@@ -13,7 +13,6 @@ import com.libreriajuanin.pedidos.dto.PagoTarjetaRequestDTO;
 import com.libreriajuanin.pedidos.dto.PedidoResponseDTO;
 import com.libreriajuanin.pedidos.dto.ProductoDTO;
 import com.libreriajuanin.pedidos.dto.ResultadoPagoDTO;
-import com.libreriajuanin.pedidos.dto.StockRequestDTO;
 import com.libreriajuanin.pedidos.dto.TarjetaDTO;
 import com.libreriajuanin.pedidos.exception.PagoRechazadoException;
 import com.libreriajuanin.pedidos.exception.RecursoNoEncontradoException;
@@ -69,6 +68,10 @@ public class PedidoService {
      * HU-56: con transferencia el pedido queda PENDIENTE hasta recibir el comprobante.
      */
     public PedidoResponseDTO crearPedido(CheckoutRequestDTO dto) {
+        return crearPedido(dto, null);
+    }
+
+    public PedidoResponseDTO crearPedido(CheckoutRequestDTO dto, String intento) {
         CarritoDTO carrito = consultarCarrito(dto.getCarritoId());
         if (carrito.getItems() == null || carrito.getItems().isEmpty()) {
             throw new ReglaNegocioException("El carrito está vacío");
@@ -126,6 +129,9 @@ public class PedidoService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal descuento = subtotal.multiply(BigDecimal.valueOf(porcentaje)).divide(CIEN, 0, RoundingMode.HALF_UP);
         BigDecimal total = subtotal.subtract(descuento).add(envio);
+        if (dto.getTotalEsperado() != null && total.compareTo(dto.getTotalEsperado()) != 0) {
+            throw new ReglaNegocioException("El total cambió. Revisa el precio, el cupón y el despacho antes de confirmar.");
+        }
         BigDecimal iva = total.multiply(IVA).divide(UNO_MAS_IVA, 0, RoundingMode.HALF_UP);
         BigDecimal neto = total.subtract(iva);
 
@@ -133,13 +139,14 @@ public class PedidoService {
         String codigoAutorizacion = null;
         boolean pagoConfirmado = false;
         if (PAGO_TARJETA.equals(medioPago)) {
-            codigoAutorizacion = cobrarConTarjeta(dto, total);
+            codigoAutorizacion = cobrarConTarjeta(dto, total, intento);
             pagoConfirmado = true;
         }
 
         // 6. Pedido
         Pedido pedido = new Pedido();
         pedido.setUsuario(carrito.getUsuario());
+        pedido.setIntentoCompra(intento);
         pedido.setFecha(LocalDate.now());
         pedido.setEstado(pagoConfirmado ? EstadoPedido.NUEVO : EstadoPedido.PENDIENTE);
         pedido.setEntrega(entrega);
@@ -163,10 +170,12 @@ public class PedidoService {
         guardado = pedidoRepository.save(guardado);
 
         // 7. Efectos sobre los otros microservicios (HU-59, HU-69)
-        for (ItemCarritoDTO i : carrito.getItems()) {
-            catalogoClient.descontarStock(i.getProductoId(), new StockRequestDTO(i.getCantidad()));
+        var cantidades = new java.util.TreeMap<Long, Integer>();
+        for (ItemCarritoDTO item : carrito.getItems()) {
+            cantidades.merge(item.getProductoId(), item.getCantidad(), Math::addExact);
         }
-        carritoClient.vaciarCarrito(carrito.getId());
+        catalogoClient.descontarLote(cantidades, intento);
+        if (intento == null) carritoClient.vaciarCarrito(carrito.getId());
         return aDTO(guardado);
     }
 
@@ -290,7 +299,7 @@ public class PedidoService {
 
     // ================================================================ auxiliares
 
-    private String cobrarConTarjeta(CheckoutRequestDTO dto, BigDecimal total) {
+    private String cobrarConTarjeta(CheckoutRequestDTO dto, BigDecimal total, String intento) {
         TarjetaDTO t = dto.getTarjeta();
         if (t == null) {
             throw new ReglaNegocioException("Ingresa los datos de la tarjeta");
@@ -301,7 +310,7 @@ public class PedidoService {
         pago.setVencimiento(t.getVencimiento());
         pago.setCvv(t.getCvv());
         pago.setMonto(total);
-        pago.setReferencia("CARRITO-" + dto.getCarritoId());
+        pago.setReferencia(intento == null ? "CARRITO-" + dto.getCarritoId() : "COMPRA-" + intento);
         ResultadoPagoDTO resultado = pagosClient.pagarConTarjeta(pago);
         if (!resultado.isAprobado()) {
             throw new PagoRechazadoException(resultado.getMensaje(), resultado.isPuedeReintentar());

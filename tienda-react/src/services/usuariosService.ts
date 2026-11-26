@@ -6,7 +6,7 @@
 import { api, ApiError } from "@/services/api"
 import {
   generarRut,
-  guardarSesion,
+  guardarTokenCliente,
   leerSesion,
   type Sesion,
 } from "@/services/sesionUsuario"
@@ -163,7 +163,7 @@ export async function obtenerOCrearUsuario(): Promise<Usuario> {
     // Sesión antigua o demo: pide un token nuevo con las credenciales guardadas.
     try {
       const respuesta = await usuariosService.login(sesion.email, sesion.password)
-      guardarSesion({ ...sesion, token: respuesta.token })
+      guardarTokenCliente(sesion, respuesta.token, respuesta.expiraEn)
       return respuesta.usuario
     } catch {
       return usuario
@@ -174,19 +174,19 @@ export async function obtenerOCrearUsuario(): Promise<Usuario> {
 
   try {
     const respuesta = await registrar(sesion)
-    guardarSesion({ ...sesion, token: respuesta.token })
+    guardarTokenCliente(sesion, respuesta.token, respuesta.expiraEn)
     return respuesta.usuario
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
 
     try {
       const respuesta = await usuariosService.login(sesion.email, sesion.password)
-      guardarSesion({ ...sesion, token: respuesta.token })
+      guardarTokenCliente(sesion, respuesta.token, respuesta.expiraEn)
       return respuesta.usuario
     } catch {
       const nueva = crearSesionUnica()
       const respuesta = await registrar(nueva)
-      guardarSesion({ ...nueva, token: respuesta.token })
+      guardarTokenCliente(nueva, respuesta.token, respuesta.expiraEn)
       return respuesta.usuario
     }
   }

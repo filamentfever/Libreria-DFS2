@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Link } from "react-router"
 import { api, ApiError, mensajeDeError } from "@/services/api"
 import { guardarSesionAdmin, type SesionAdmin } from "@/services/sesionAdmin"
+import { esAdmin } from "@/services/sesionUsuario"
 import {
   esSesionManual,
   guardarSesionManual,
@@ -22,7 +23,12 @@ interface Props {
 
 const CLAVE_RECORDAR = "libreria.auth.recordarme"
 
-function sesionDesdeUsuario(usuario: Usuario, password: string, token?: string): Sesion {
+function sesionDesdeUsuario(
+  usuario: Usuario,
+  password: string,
+  token?: string,
+  venceEn?: number,
+): Sesion {
   return {
     nombre: usuario.nombre,
     username: usuario.username,
@@ -31,6 +37,8 @@ function sesionDesdeUsuario(usuario: Usuario, password: string, token?: string):
     telefono: usuario.telefono ?? "",
     password,
     token,
+    venceEn,
+    roles: ["USUARIO"],
   }
 }
 
@@ -86,7 +94,8 @@ export function AuthDrawer({ abierto, onCerrar }: Props) {
     setErrores({})
     setExito("")
     setEnviando(false)
-    setVista(esSesionManual() && leerSesion() ? "cuenta" : "login")
+    const actual = leerSesion()
+    setVista(esSesionManual() && actual && !esAdmin(actual) ? "cuenta" : "login")
     setRecordarme(localStorage.getItem(CLAVE_RECORDAR) === "1")
     window.setTimeout(() => correoRef.current?.focus(), 340)
   }, [abierto])
@@ -138,7 +147,9 @@ export function AuthDrawer({ abierto, onCerrar }: Props) {
         // 1) Cuenta de cliente (microservicio de usuarios)
         const respuesta = await usuariosService.login(correo, login.password)
         localStorage.setItem(CLAVE_RECORDAR, recordarme ? "1" : "0")
-        guardarSesionManual(sesionDesdeUsuario(respuesta.usuario, login.password, respuesta.token))
+        guardarSesionManual(
+          sesionDesdeUsuario(respuesta.usuario, login.password, respuesta.token, respuesta.expiraEn),
+        )
         onCerrar()
         window.location.assign("/perfil")
         return
@@ -185,7 +196,9 @@ export function AuthDrawer({ abierto, onCerrar }: Props) {
         password: registro.password,
         passwordConfirmacion: registro.confirmacion,
       })
-      guardarSesionManual(sesionDesdeUsuario(respuesta.usuario, registro.password, respuesta.token))
+      guardarSesionManual(
+        sesionDesdeUsuario(respuesta.usuario, registro.password, respuesta.token, respuesta.expiraEn),
+      )
       onCerrar()
       window.location.assign("/perfil")
     } catch (ex) {

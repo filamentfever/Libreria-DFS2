@@ -23,6 +23,13 @@ public class Pedido {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String numero;
+
+    @Column(unique = true, length = 36)
+    private String intentoCompra;
+
+    public void setIntentoCompra(String intentoCompra) {
+        this.intentoCompra = intentoCompra;
+    }
     @Column(nullable = false)
     private String usuario;
     private LocalDate fecha;

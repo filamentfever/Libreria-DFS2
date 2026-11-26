@@ -1,45 +1,47 @@
 package com.libreriajuanin.usuarios.service;
 
 import com.libreriajuanin.seguridad.jwt.JwtService;
+import com.libreriajuanin.seguridad.jwt.SesionAutenticada;
 import com.libreriajuanin.seguridad.jwt.SesionJwt;
-import com.libreriajuanin.seguridad.jwt.TokenJwt;
+import com.libreriajuanin.seguridad.jwt.ValidadorSesiones;
 import com.libreriajuanin.usuarios.dto.LoginResponseDTO;
 import com.libreriajuanin.usuarios.dto.UsuarioResponseDTO;
 import com.libreriajuanin.usuarios.exception.ReglaNegocioException;
+import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/** Emite y valida el JWT de las sesiones de cliente. */
+/** Emite y valida las sesiones de cliente con el validador común del proyecto. */
 @Service
 public class SesionService {
 
-    private final JwtService jwt;
+    private final ValidadorSesiones sesiones;
     private final long duracionSegundos;
 
-    public SesionService(JwtService jwt,
+    public SesionService(ValidadorSesiones sesiones,
                          @Value("${app.jwt.duracion-segundos:28800}") long duracionSegundos) {
-        this.jwt = jwt;
+        this.sesiones = sesiones;
         this.duracionSegundos = duracionSegundos;
     }
 
     public LoginResponseDTO crearSesion(UsuarioResponseDTO usuario) {
-        if (!jwt.configurado()) {
+        if (!sesiones.configurado()) {
             throw new ReglaNegocioException(
                     "El inicio de sesión requiere configurar APP_JWT_SECRET (mínimo 32 caracteres).");
         }
-        SesionJwt sesion = jwt.emitir(
+        SesionJwt sesion = sesiones.emitir(
                 String.valueOf(usuario.getId()),
                 JwtService.ROL_USUARIO,
                 duracionSegundos,
-                Map.of(
-                        "username", usuario.getUsername(),
-                        "email", usuario.getEmail()));
+                ValidadorSesiones.AUD_CLIENTE,
+                List.of(JwtService.ROL_USUARIO),
+                Map.of("username", usuario.getUsername(), "email", usuario.getEmail()));
         return new LoginResponseDTO(sesion.token(), "Bearer", sesion.expiraEn(), usuario);
     }
 
     /** Lanza {@link com.libreriajuanin.seguridad.jwt.JwtInvalidoException} si el token no sirve. */
-    public TokenJwt validar(String token) {
-        return jwt.validar(token);
+    public SesionAutenticada validar(String authorization) {
+        return sesiones.validar(authorization, ValidadorSesiones.AUD_CLIENTE);
     }
 }

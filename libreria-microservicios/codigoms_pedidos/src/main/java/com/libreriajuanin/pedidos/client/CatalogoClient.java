@@ -15,6 +15,10 @@ public interface CatalogoClient {
     @GetMapping("/api/productos/{id}")
     ProductoDTO obtenerProducto(@PathVariable("id") Long id);
 
+    @PostMapping("/api/productos/stock/lote/descontar-stock")
+    void descontarLote(@RequestBody java.util.Map<Long, Integer> cantidades,
+            @org.springframework.web.bind.annotation.RequestHeader("Idempotency-Key") String intento);
+
     @PostMapping("/api/productos/{id}/descontar-stock")
     ProductoDTO descontarStock(@PathVariable("id") Long id, @RequestBody StockRequestDTO dto);
 }

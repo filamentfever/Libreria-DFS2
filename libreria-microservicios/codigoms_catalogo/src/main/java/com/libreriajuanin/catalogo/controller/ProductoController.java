@@ -127,6 +127,14 @@ public class ProductoController {
         return productoService.actualizarStock(id, dto.getCantidad());
     }
 
+    @RequiereAcceso(RequiereAcceso.Tipo.STOCK_INTERNO)
+    @PostMapping("/stock/lote/descontar-stock")
+    public ResponseEntity<Void> descontarLote(@RequestBody java.util.Map<Long, Integer> cantidades,
+            @org.springframework.web.bind.annotation.RequestHeader(name = "Idempotency-Key", required = false) String intento) {
+        productoService.descontarLote(cantidades, intento);
+        return ResponseEntity.noContent().build();
+    }
+
     /** Lo llama codigoms_pedidos al confirmar una compra. */
     @RequiereAcceso(RequiereAcceso.Tipo.STOCK_INTERNO)
     @PostMapping("/{id}/descontar-stock")

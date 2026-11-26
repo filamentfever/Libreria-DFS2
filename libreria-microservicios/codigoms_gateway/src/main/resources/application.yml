@@ -1,6 +1,12 @@
 server:
   port: 8080
 
+# Mismo validador JWT que los microservicios: ambas claves se usan para verificar,
+# pero cada audiencia se firma con la suya.
+app:
+  jwt:
+    secret: ${APP_JWT_SECRET:libreria-juanin-secreto-jwt-de-desarrollo-cambiar-en-produccion}
+
 spring:
   application:
     name: codigoms-gateway

@@ -54,6 +54,7 @@ public class AccesoAdminController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
+
     private ResponseEntity<Map<String, String>> error(int estado, String mensaje) {
         return ResponseEntity.status(estado).cacheControl(CacheControl.noStore()).body(Map.of("mensaje", mensaje));
     }

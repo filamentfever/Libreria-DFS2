@@ -13,7 +13,13 @@ import com.libreriajuanin.catalogo.exception.ValidacionException;
 import com.libreriajuanin.catalogo.model.Producto;
 import com.libreriajuanin.catalogo.repository.ProductoRepository;
 import com.libreriajuanin.catalogo.util.CategoriaCatalogo;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -43,6 +49,9 @@ public class ProductoService {
     public static final String MENSAJE_SIN_RESULTADOS =
             "No se encontraron resultados para tu búsqueda. Prueba ajustando los filtros o las palabras clave.";
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entidades;
+
     private final ProductoRepository productoRepository;
 
     public ProductoService(ProductoRepository productoRepository) {
@@ -54,26 +63,26 @@ public class ProductoService {
     /** HU-11, 15, 16, 23, 24, 29, 31, 33, 34: filtra, ordena y pagina los productos ACTIVOS. */
     @Transactional(readOnly = true)
     public PaginaDTO<ProductoDTO> listar(FiltroCatalogo f) {
-        List<Producto> filtrados = new ArrayList<>(productoRepository.findByActivoTrue().stream()
-                .filter(p -> coincide(p, f))
-                .toList());
-        ordenar(filtrados, f.getOrden());
-
-        int tamano = f.getTamano() == null || f.getTamano() < 1 ? TAMANO_PAGINA : f.getTamano();
-        int totalPaginas = Math.max(1, (int) Math.ceil(filtrados.size() / (double) tamano));
-        int pagina = Math.min(Math.max(1, f.getPagina() == null ? 1 : f.getPagina()), totalPaginas);
-        int desde = (pagina - 1) * tamano;
-        List<Producto> pagActual = filtrados.subList(Math.min(desde, filtrados.size()), Math.min(desde + tamano, filtrados.size()));
+        int tamano = f.getTamano() == null || f.getTamano() < 1 ? TAMANO_PAGINA : Math.min(100, f.getTamano());
+        int pagina = f.getPagina() == null ? 1 : Math.max(1, f.getPagina());
+        Specification<Producto> filtros = filtrosCatalogo(f);
+        Sort orden = ordenCatalogo(f.getOrden());
+        Page<Producto> resultado = productoRepository.findAll(filtros, PageRequest.of(pagina - 1, tamano, orden));
+        int totalPaginas = Math.max(1, resultado.getTotalPages());
+        if (pagina > totalPaginas) {
+            pagina = totalPaginas;
+            resultado = productoRepository.findAll(filtros, PageRequest.of(pagina - 1, tamano, orden));
+        }
 
         PaginaDTO<ProductoDTO> respuesta = new PaginaDTO<>();
-        respuesta.setItems(pagActual.stream().map(this::aDTO).toList());
+        respuesta.setItems(resultado.getContent().stream().map(this::aDTO).toList());
         respuesta.setPagina(pagina);
         respuesta.setTamano(tamano);
-        respuesta.setTotal(filtrados.size());
+        respuesta.setTotal(resultado.getTotalElements());
         respuesta.setTotalPaginas(totalPaginas);
         respuesta.setHayMas(pagina < totalPaginas);
-        respuesta.setSinResultados(filtrados.isEmpty());
-        respuesta.setMensaje(filtrados.isEmpty() ? MENSAJE_SIN_RESULTADOS : null);
+        respuesta.setSinResultados(resultado.getTotalElements() == 0);
+        respuesta.setMensaje(respuesta.isSinResultados() ? MENSAJE_SIN_RESULTADOS : null);
         return respuesta;
     }
 
@@ -195,6 +204,33 @@ public class ProductoService {
         p.setStock(p.getStock() - cantidad);
         aplicarReglaStock(p);
         return aDTO(productoRepository.save(p));
+    }
+
+    /** Reserva todos los artículos en una transacción, tomando los bloqueos en orden de ID. */
+    public void descontarLote(Map<Long, Integer> cantidades) {
+        descontarLote(cantidades, null);
+    }
+
+    public void descontarLote(Map<Long, Integer> cantidades, String intento) {
+        if (cantidades == null || cantidades.isEmpty() || cantidades.entrySet().stream()
+                .anyMatch(e -> e.getKey() == null || e.getKey() < 1 || e.getValue() == null || e.getValue() < 1)) {
+            throw new ReglaNegocioException("Indica productos y cantidades válidos.");
+        }
+        var ordenadas = new java.util.TreeMap<>(cantidades);
+        if (intento != null) {
+            // El registro y todo el descuento se confirman juntos.
+            entidades.persist(new com.libreriajuanin.catalogo.model.DescuentoCompra(intento, ordenadas.toString()));
+            entidades.flush();
+        }
+        for (var entrada : ordenadas.entrySet()) {
+            Producto p = productoRepository.buscarParaStock(entrada.getKey())
+                    .orElseThrow(() -> new RecursoNoEncontradoException("No se encontró el producto " + entrada.getKey()));
+            if (!p.isActivo() || p.getStock() < entrada.getValue()) {
+                throw new ReglaNegocioException("Stock insuficiente para '" + p.getNombre() + "'.");
+            }
+            p.setStock(p.getStock() - entrada.getValue());
+            aplicarReglaStock(p);
+        }
     }
 
     /**
@@ -334,31 +370,59 @@ public class ProductoService {
         return dias >= 0 && dias <= DIAS_PRODUCTO_NUEVO;
     }
 
-    private boolean coincide(Producto p, FiltroCatalogo f) {
+    private Specification<Producto> filtrosCatalogo(FiltroCatalogo f) {
         String texto = normalizar(f.getBuscar());
-        return (vacio(f.getCategoria()) || f.getCategoria().equals(p.getCategoria()))
-                && (vacio(f.getSubcategoria()) || f.getSubcategoria().equals(p.getSubcategoria()))
-                && (texto.isEmpty()
-                    || normalizar(p.getNombre()).contains(texto)
-                    || normalizar(p.getMarca()).contains(texto)
-                    || normalizar(p.getDescripcion()).contains(texto))
-                && (f.getPrecioMin() == null || p.getPrecio().compareTo(f.getPrecioMin()) >= 0)
-                && (f.getPrecioMax() == null || p.getPrecio().compareTo(f.getPrecioMax()) <= 0)
-                && (f.getMarcas() == null || f.getMarcas().isEmpty() || f.getMarcas().contains(p.getMarca()))
-                && (f.getColores() == null || f.getColores().isEmpty()
-                    || p.getColoresLista().stream().anyMatch(f.getColores()::contains));
+        return (p, consulta, cb) -> {
+            List<Predicate> filtros = new ArrayList<>();
+            filtros.add(cb.isTrue(p.get("activo")));
+            if (!vacio(f.getCategoria())) filtros.add(cb.equal(p.get("categoria"), f.getCategoria()));
+            if (!vacio(f.getSubcategoria())) filtros.add(cb.equal(p.get("subcategoria"), f.getSubcategoria()));
+            if (f.getPrecioMin() != null) filtros.add(cb.ge(p.get("precio"), f.getPrecioMin()));
+            if (f.getPrecioMax() != null) filtros.add(cb.le(p.get("precio"), f.getPrecioMax()));
+            if (f.getMarcas() != null && !f.getMarcas().isEmpty()) filtros.add(p.get("marca").in(f.getMarcas()));
+            if (!texto.isEmpty()) {
+                String patron = "%" + escaparLike(texto) + "%";
+                filtros.add(cb.or(cb.like(normalizarSql(cb, p.get("nombre")), patron, '!'),
+                        cb.like(normalizarSql(cb, p.get("marca")), patron, '!'),
+                        cb.like(normalizarSql(cb, p.get("descripcion")), patron, '!')));
+            }
+            if (f.getColores() != null && !f.getColores().isEmpty()) {
+                Expression<String> colores = cb.function("regexp_replace", String.class,
+                        cb.trim(cb.coalesce(p.get("colores"), "")), cb.literal("[ \t]*,[ \t]*"), cb.literal(","));
+                Expression<String> csv = cb.concat(cb.concat(",", colores), ",");
+                filtros.add(cb.or(f.getColores().stream()
+                        .map(color -> cb.like(csv, "%," + escaparLike(color) + ",%", '!'))
+                        .toArray(Predicate[]::new)));
+            }
+            return cb.and(filtros.toArray(Predicate[]::new));
+        };
     }
 
-    /** HU-16: precio o nombre, ascendente o descendente; sin orden, queda el original. */
-    private void ordenar(List<Producto> lista, String orden) {
-        if (orden == null) return;
-        switch (orden) {
-            case "precio-asc" -> lista.sort(Comparator.comparing(Producto::getPrecio));
-            case "precio-desc" -> lista.sort(Comparator.comparing(Producto::getPrecio).reversed());
-            case "nombre-asc" -> lista.sort(Comparator.comparing(p -> normalizar(p.getNombre())));
-            case "nombre-desc" -> lista.sort(Comparator.comparing((Producto p) -> normalizar(p.getNombre())).reversed());
-            default -> { }
+    private Expression<String> normalizarSql(jakarta.persistence.criteria.CriteriaBuilder cb, Expression<String> valor) {
+        Expression<String> resultado = cb.lower(valor);
+        String acentos = "áéíóúüñ";
+        String simples = "aeiouun";
+        for (int i = 0; i < acentos.length(); i++) {
+            resultado = cb.function("replace", String.class, resultado,
+                    cb.literal(acentos.substring(i, i + 1)), cb.literal(simples.substring(i, i + 1)));
         }
+        return resultado;
+    }
+
+    private String escaparLike(String texto) {
+        return texto.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
+    private Sort ordenCatalogo(String orden) {
+        Sort base = switch (orden == null ? "" : orden) {
+            case "precio-asc" -> Sort.by("precio");
+            case "precio-desc" -> Sort.by(Sort.Direction.DESC, "precio");
+            case "nombre-asc" -> Sort.by(Sort.Order.asc("nombre").ignoreCase());
+            case "nombre-desc" -> Sort.by(Sort.Order.desc("nombre").ignoreCase());
+            case "novedades" -> Sort.by(Sort.Direction.DESC, "fechaIngreso");
+            default -> Sort.unsorted();
+        };
+        return base.and(Sort.by("id"));
     }
 
     private void validar(ProductoRequestDTO d, Long idActual) {

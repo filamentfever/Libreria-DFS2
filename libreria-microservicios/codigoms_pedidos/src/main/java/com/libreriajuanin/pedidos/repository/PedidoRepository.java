@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PedidoRepository extends JpaRepository<Pedido, Long> {
 
+    Optional<Pedido> findByIntentoCompra(String intentoCompra);
+
     Optional<Pedido> findByNumeroIgnoreCase(String numero);
 
     List<Pedido> findByUsuarioOrderByFechaDescIdDesc(String usuario);

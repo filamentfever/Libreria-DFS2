@@ -1,3 +1,4 @@
+import { ImagenTienda } from "@/client/components/ImagenTienda"
 // Detalle de producto + reseñas (MSCI-CATALOGO y MSCI-RESENAS).
 import { useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router"
@@ -112,12 +113,7 @@ export const ProductoPage = () => {
 
       <article className="product-detail">
         <div className="product-gallery">
-          <img src={imagenProducto(producto)} alt={producto.nombre} />
-          <div className="thumbs">
-            <img src={imagenProducto(producto)} alt={`Miniatura 1 de ${producto.nombre}`} />
-            <img src={imagenProducto(producto)} alt={`Miniatura 2 de ${producto.nombre}`} />
-            <img src={imagenProducto(producto)} alt={`Miniatura 3 de ${producto.nombre}`} />
-          </div>
+          <ImagenTienda src={imagenProducto(producto)} sizes="(max-width: 720px) 100vw, 50vw" alt={producto.nombre} />
         </div>
 
         <div className="product-info">

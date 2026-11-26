@@ -110,3 +110,17 @@
   .cp-logo-mark { width: 32px; height: 32px; }
   .producto-medidas { gap: .6rem; }
 }
+
+.filtros-movil { display: none; margin-bottom: 1rem; }
+.product-grid .product-card { display: flex; flex-direction: column; }
+.product-grid .acciones-producto { margin-top: auto; }
+.card-media picture, .cp-hero-media picture { display: block; width: 100%; height: 100%; }
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--coral-dark, #a34036);
+  outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .filtros-movil { display: inline-flex; }
+  .filters.filtros-catalogo:not(.abiertos) { display: none; }
+  .paginacion { flex-wrap: wrap; }
+}

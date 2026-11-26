@@ -1,5 +1,6 @@
-// Sesión del cliente y su JWT. Se guarda en localStorage para que el carrito,
-// el perfil y las direcciones funcionen entre recargas.
+// Sesión única del navegador: identidad de cliente + token JWT vigente.
+// El token puede ser de cliente (APP_JWT_SECRET) o administrativo (APP_ADMIN_SECRET):
+// ambos los valida el mismo filtro, por lo que se guarda en un solo lugar.
 
 export interface Sesion {
   nombre: string
@@ -8,8 +9,10 @@ export interface Sesion {
   rut: string
   telefono: string
   password: string
-  /** JWT emitido por codigoms_usuarios (se envía como Bearer). */
+  /** JWT emitido por usuarios o por el panel admin (se envía como Bearer). */
   token?: string
+  venceEn?: number
+  roles?: string[]
 }
 
 export const CLAVE_SESION = "libreria.sesion"
@@ -51,6 +54,8 @@ export function leerSesion(): Sesion | null {
       telefono: sesion.telefono ?? "+56911111111",
       password: sesion.password,
       token: typeof sesion.token === "string" ? sesion.token : undefined,
+      venceEn: typeof sesion.venceEn === "number" ? sesion.venceEn : undefined,
+      roles: Array.isArray(sesion.roles) ? sesion.roles : [],
     }
   } catch {
     return null
@@ -59,6 +64,20 @@ export function leerSesion(): Sesion | null {
 
 export function guardarSesion(sesion: Sesion): void {
   localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion))
+}
+
+/**
+ * Actualiza el JWT de cliente sin dejar roles administrativos huérfanos.
+ * La sesión puede venir de un login admin, en cuyo caso conservamos la identidad
+ * de cliente pero el token pasa a ser exclusivamente de cliente.
+ */
+export function guardarTokenCliente(sesion: Sesion, token: string, venceEn?: number): void {
+  guardarSesion({
+    ...sesion,
+    token,
+    venceEn: venceEn ?? sesion.venceEn,
+    roles: ["USUARIO"],
+  })
 }
 
 /** Elimina la sesión local; en el siguiente uso se creará/recuperará la demo. */
@@ -80,4 +99,37 @@ export function esSesionManual(): boolean {
 export function cerrarSesionManual(): void {
   cerrarSesion()
   localStorage.removeItem(CLAVE_SESION_MANUAL)
+}
+
+export function esAdmin(sesion: Sesion | null): boolean {
+  return Boolean(sesion?.roles?.includes("ADMIN"))
+}
+
+/** Guarda el JWT administrativo en la sesión única, conservando la identidad de cliente. */
+export function guardarSesionAdministrativa(admin: { token: string; venceEn: number }): void {
+  const actual = leerSesion()
+  const sufijo = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  guardarSesion({
+    nombre: actual?.nombre ?? "Cliente Invitado",
+    username: actual?.username ?? `admin_${sufijo}`,
+    email: actual?.email ?? `admin_${sufijo}@libreria.cl`,
+    rut: actual?.rut ?? generarRut(),
+    telefono: actual?.telefono ?? "+56911111111",
+    password: actual?.password ?? "Demo1234!",
+    token: admin.token,
+    venceEn: admin.venceEn,
+    roles: ["ADMIN"],
+  })
+}
+
+/** Quita solo el JWT administrativo; la cuenta de cliente sigue disponible. */
+export function cerrarSesionAdministrativa(): void {
+  const actual = leerSesion()
+  if (!actual) return
+  localStorage.setItem(CLAVE_SESION, JSON.stringify({
+    ...actual,
+    token: undefined,
+    venceEn: undefined,
+    roles: [],
+  }))
 }

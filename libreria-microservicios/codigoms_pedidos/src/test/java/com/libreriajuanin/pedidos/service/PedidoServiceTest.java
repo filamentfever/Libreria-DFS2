@@ -18,7 +18,6 @@ import com.libreriajuanin.pedidos.dto.CheckoutRequestDTO;
 import com.libreriajuanin.pedidos.dto.CuponValidacionDTO;
 import com.libreriajuanin.pedidos.dto.PagoTarjetaRequestDTO;
 import com.libreriajuanin.pedidos.dto.PedidoResponseDTO;
-import com.libreriajuanin.pedidos.dto.StockRequestDTO;
 import com.libreriajuanin.pedidos.exception.PagoRechazadoException;
 import com.libreriajuanin.pedidos.exception.RecursoNoEncontradoException;
 import com.libreriajuanin.pedidos.exception.ReglaNegocioException;
@@ -83,7 +82,7 @@ class PedidoServiceTest {
         // El IVA va incluido: neto + IVA = total
         assertThat(r.getNeto().add(r.getIva())).isEqualByComparingTo(r.getTotal());
         assertThat(r.getItems()).hasSize(1);
-        verify(catalogoClient).descontarStock(eq(10L), any(StockRequestDTO.class));
+        verify(catalogoClient).descontarLote(java.util.Map.of(10L, 2), null);
         verify(carritoClient).vaciarCarrito(1L);
     }
 
@@ -135,7 +134,7 @@ class PedidoServiceTest {
                 .hasMessageContaining("saldo insuficiente");
 
         verify(pedidoRepository, never()).save(any());
-        verify(catalogoClient, never()).descontarStock(any(), any());
+        verify(catalogoClient, never()).descontarLote(any(), any());
         verify(carritoClient, never()).vaciarCarrito(any());
     }
 

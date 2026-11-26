@@ -2,7 +2,7 @@ package com.libreriajuanin.usuarios.config;
 
 import com.libreriajuanin.seguridad.jwt.JwtInvalidoException;
 import com.libreriajuanin.seguridad.jwt.JwtService;
-import com.libreriajuanin.seguridad.jwt.TokenJwt;
+import com.libreriajuanin.seguridad.jwt.SesionAutenticada;
 import com.libreriajuanin.usuarios.service.SesionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -16,8 +16,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 /**
  * Exige un JWT válido para modificar una cuenta o sus direcciones.
  *
- * <p>Las consultas (GET) y las rutas de registro/login/recuperación siguen siendo públicas,
- * porque también las usan los demás microservicios y el flujo de invitado de la tienda.</p>
+ * <p>Usa el mismo validador que el Gateway y que el panel admin. Gracias a la jerarquía de
+ * roles, un token ADMIN también puede administrar cuentas de cliente.</p>
  */
 @Component
 public class JwtUsuarioInterceptor implements HandlerInterceptor {
@@ -48,7 +48,7 @@ public class JwtUsuarioInterceptor implements HandlerInterceptor {
         }
 
         try {
-            TokenJwt token = sesionService.validar(cabecera.substring(7));
+            SesionAutenticada token = sesionService.validar(cabecera);
             if (!JwtService.ROL_ADMIN.equals(token.rol())
                     && !ruta.group(1).equals(token.sujeto())) {
                 return rechazar(response, "No puedes modificar la cuenta de otro usuario.");
