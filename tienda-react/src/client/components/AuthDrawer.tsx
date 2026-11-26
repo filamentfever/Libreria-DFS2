@@ -25,7 +25,6 @@ const CLAVE_RECORDAR = "libreria.auth.recordarme"
 
 function sesionDesdeUsuario(
   usuario: Usuario,
-  password: string,
   token?: string,
   venceEn?: number,
 ): Sesion {
@@ -35,7 +34,7 @@ function sesionDesdeUsuario(
     email: usuario.email,
     rut: usuario.rut,
     telefono: usuario.telefono ?? "",
-    password,
+    id: usuario.id,
     token,
     venceEn,
     roles: ["USUARIO"],
@@ -95,7 +94,7 @@ export function AuthDrawer({ abierto, onCerrar }: Props) {
     setExito("")
     setEnviando(false)
     const actual = leerSesion()
-    setVista(esSesionManual() && actual && !esAdmin(actual) ? "cuenta" : "login")
+    setVista(esSesionManual() && actual ? "cuenta" : "login")
     setRecordarme(localStorage.getItem(CLAVE_RECORDAR) === "1")
     window.setTimeout(() => correoRef.current?.focus(), 340)
   }, [abierto])
@@ -148,7 +147,7 @@ export function AuthDrawer({ abierto, onCerrar }: Props) {
         const respuesta = await usuariosService.login(correo, login.password)
         localStorage.setItem(CLAVE_RECORDAR, recordarme ? "1" : "0")
         guardarSesionManual(
-          sesionDesdeUsuario(respuesta.usuario, login.password, respuesta.token, respuesta.expiraEn),
+          sesionDesdeUsuario(respuesta.usuario, respuesta.token, respuesta.expiraEn),
         )
         onCerrar()
         window.location.assign("/perfil")
@@ -197,7 +196,7 @@ export function AuthDrawer({ abierto, onCerrar }: Props) {
         passwordConfirmacion: registro.confirmacion,
       })
       guardarSesionManual(
-        sesionDesdeUsuario(respuesta.usuario, registro.password, respuesta.token, respuesta.expiraEn),
+        sesionDesdeUsuario(respuesta.usuario, respuesta.token, respuesta.expiraEn),
       )
       onCerrar()
       window.location.assign("/perfil")
@@ -547,18 +546,24 @@ export function AuthDrawer({ abierto, onCerrar }: Props) {
               <p>{sesion.email}</p>
 
               <div className="auth-account-links">
-                <Link to="/perfil" onClick={onCerrar}>
-                  Mi perfil
-                </Link>
-                <Link to="/pedidos" onClick={onCerrar}>
-                  Mis pedidos
-                </Link>
-                <Link to="/favoritos" onClick={onCerrar}>
-                  Mis favoritos
-                </Link>
-                <Link to="/carrito" onClick={onCerrar}>
-                  Mi carrito
-                </Link>
+                {esAdmin(sesion) ? (
+                  <Link to="/adm" onClick={onCerrar}>Panel de administración</Link>
+                ) : (
+                  <>
+                    <Link to="/perfil" onClick={onCerrar}>
+                      Mi perfil
+                    </Link>
+                    <Link to="/pedidos" onClick={onCerrar}>
+                      Mis pedidos
+                    </Link>
+                    <Link to="/favoritos" onClick={onCerrar}>
+                      Mis favoritos
+                    </Link>
+                    <Link to="/carrito" onClick={onCerrar}>
+                      Mi carrito
+                    </Link>
+                  </>
+                )}
               </div>
 
               <button type="button" className="auth-submit auth-submit--outline" onClick={salir}>

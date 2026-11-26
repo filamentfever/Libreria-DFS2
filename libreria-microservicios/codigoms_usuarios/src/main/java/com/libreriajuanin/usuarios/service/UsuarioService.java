@@ -88,11 +88,22 @@ public class UsuarioService {
     public UsuarioResponseDTO login(LoginRequestDTO dto) {
         Usuario usuario = usuarioRepository.findByEmailIgnoreCase(dto.getEmail() == null ? "" : dto.getEmail().trim())
                 .orElseThrow(() -> new ReglaNegocioException("Correo o contraseña incorrectos"));
-        if (!passwordEncoder.matches(dto.getPassword(), usuario.getPasswordHash())) {
+        if (usuario.esAdmin() || !passwordEncoder.matches(dto.getPassword(), usuario.getPasswordHash())) {
             throw new ReglaNegocioException("Correo o contraseña incorrectos");
         }
         return aDTO(usuario);
     }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<IdentidadAdmin> autenticarAdmin(LoginRequestDTO dto) {
+        if (dto.getEmail() == null || dto.getPassword() == null) return java.util.Optional.empty();
+        return usuarioRepository.findByEmailIgnoreCase(dto.getEmail().trim())
+                .filter(Usuario::esAdmin)
+                .filter(usuario -> passwordEncoder.matches(dto.getPassword(), usuario.getPasswordHash()))
+                .map(u -> new IdentidadAdmin(u.getId(), u.getNombre(), u.getUsername(), u.getEmail()));
+    }
+
+    public record IdentidadAdmin(Long id, String nombre, String username, String email) {}
 
     // ------------------------------------------------------------ HU-02
 
@@ -103,6 +114,9 @@ public class UsuarioService {
         }
         Usuario usuario = usuarioRepository.findByEmailIgnoreCase(email.trim())
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe una cuenta registrada con ese correo"));
+        if (usuario.esAdmin()) {
+            throw new ReglaNegocioException("La recuperación pública no está disponible para esta cuenta.");
+        }
         String temporal = generarPasswordTemporal();
         usuario.setPasswordHash(passwordEncoder.encode(temporal));
         usuario.setDebeCambiarPassword(true);

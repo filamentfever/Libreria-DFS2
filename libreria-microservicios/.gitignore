@@ -1,6 +1,8 @@
 target/
+/.m2/
 *.class
 .idea/
 .vscode/
 *.iml
 .env
+/codigoms_*/config/application.properties

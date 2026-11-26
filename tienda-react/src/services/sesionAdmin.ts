@@ -2,6 +2,7 @@
 // sino en la sesión única de sesionUsuario.ts. Ambas sesiones comparten filtro en el backend.
 
 import {
+  type AccesoAdmin,
   cerrarSesionAdministrativa,
   esAdmin,
   guardarSesionAdministrativa,
@@ -10,12 +11,9 @@ import {
 
 export const cambioSesionAdmin = "libreria:sesion-admin"
 
-export interface SesionAdmin {
-  token: string
-  venceEn: number
-}
+export type SesionAdmin = AccesoAdmin
 
-export function leerSesionAdmin(): SesionAdmin | null {
+export function leerSesionAdmin(): Pick<SesionAdmin, "token" | "venceEn"> | null {
   const sesion = leerSesion()
   if (!esAdmin(sesion) || !sesion?.token) return null
   const venceEn = sesion.venceEn ?? 0

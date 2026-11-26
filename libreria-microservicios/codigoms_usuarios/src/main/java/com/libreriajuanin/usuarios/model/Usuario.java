@@ -23,8 +23,14 @@ public class Usuario {
     private String username;
     @Column(nullable = false)
     private String nombre;
-    @Column(nullable = false, unique = true)
+    @Column(unique = true)
     private String rut;
+    @Column(nullable = false, columnDefinition = "varchar(16) default 'USUARIO'")
+    private String rol = "USUARIO";
+
+    public boolean esAdmin() {
+        return "ADMIN".equals(rol);
+    }
     @Column(nullable = false, unique = true)
     private String email;
     private String telefono;

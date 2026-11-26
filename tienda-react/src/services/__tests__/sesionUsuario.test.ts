@@ -16,7 +16,6 @@ const cliente: Sesion = {
   email: "ana@mail.cl",
   rut: "12.345.678-5",
   telefono: "+56912345678",
-  password: "Demo1234!",
   token: "token-cliente",
   roles: ["USUARIO"],
 }
@@ -26,6 +25,18 @@ describe("sesión única de usuario", () => {
     guardarSesion(cliente)
 
     expect(leerSesion()).toEqual(cliente)
+  })
+
+  it("elimina la contraseña de una sesión antigua sin perder el login de cliente", () => {
+    localStorage.setItem(CLAVE_SESION, JSON.stringify({ ...cliente, password: "anterior" }))
+    expect(leerSesion()?.token).toBe(cliente.token)
+    expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!)).not.toHaveProperty("password")
+  })
+
+  it("descarta sesiones administrativas antiguas con identidad de cliente", () => {
+    localStorage.setItem(CLAVE_SESION, JSON.stringify({ ...cliente, roles: ["ADMIN"], password: "anterior" }))
+    expect(leerSesion()).toBeNull()
+    expect(localStorage.getItem(CLAVE_SESION)).toBeNull()
   })
 
   it("ignora sesiones incompletas", () => {
@@ -40,7 +51,7 @@ describe("sesión única de usuario", () => {
   it("renovar el token de cliente limpia roles admin huérfanos", () => {
     guardarSesion({ ...cliente, roles: ["ADMIN"], token: "admin-viejo" })
 
-    guardarTokenCliente(leerSesion()!, "token-cliente-nuevo", 1234)
+    guardarTokenCliente(cliente, "token-cliente-nuevo", 1234)
 
     const sesion = leerSesion()
     expect(sesion?.token).toBe("token-cliente-nuevo")
@@ -49,28 +60,26 @@ describe("sesión única de usuario", () => {
     expect(esAdmin(sesion)).toBe(false)
   })
 
-  it("el login admin conserva la identidad de cliente", () => {
+  it("el login admin usa la identidad autenticada", () => {
     guardarSesion(cliente)
 
-    guardarSesionAdministrativa({ token: "token-admin", venceEn: 9999 })
+    guardarSesionAdministrativa({ usuario: { id: 4, username: "admin", nombre: "Administración", email: "admin@test.local" }, token: "token-admin", venceEn: 9999 })
 
     const sesion = leerSesion()
-    expect(sesion?.username).toBe("ana")
-    expect(sesion?.email).toBe("ana@mail.cl")
+    expect(sesion?.username).toBe("admin")
+    expect(sesion?.email).toBe("admin@test.local")
     expect(sesion?.token).toBe("token-admin")
     expect(sesion?.roles).toEqual(["ADMIN"])
     expect(esAdmin(sesion)).toBe(true)
   })
 
-  it("cerrar la sesión admin no borra la cuenta de cliente", () => {
+  it("cerrar la sesión admin elimina la sesión", () => {
     guardarSesion(cliente)
-    guardarSesionAdministrativa({ token: "token-admin", venceEn: 9999 })
+    guardarSesionAdministrativa({ usuario: { id: 4, username: "admin", nombre: "Administración", email: "admin@test.local" }, token: "token-admin", venceEn: 9999 })
 
     cerrarSesionAdministrativa()
 
     const sesion = leerSesion()
-    expect(sesion?.username).toBe("ana")
-    expect(sesion?.token).toBeUndefined()
-    expect(sesion?.roles).toEqual([])
+    expect(sesion).toBeNull()
   })
 })

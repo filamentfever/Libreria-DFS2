@@ -8,13 +8,12 @@ const cliente: Sesion = {
   email: "ana@mail.cl",
   rut: "12.345.678-5",
   telefono: "+56912345678",
-  password: "Demo1234!",
 }
 
 describe("sesión administrativa", () => {
   it("guarda el JWT admin dentro de la sesión única", () => {
     guardarSesion(cliente)
-    guardarSesionAdmin({ token: "token-admin", venceEn: Math.floor(Date.now() / 1000) + 60 })
+    guardarSesionAdmin({ usuario: { id: 4, username: "admin", nombre: "Administración", email: "admin@test.local" }, token: "token-admin", venceEn: Math.floor(Date.now() / 1000) + 60 })
 
     expect(leerSesionAdmin()?.token).toBe("token-admin")
     // No existe una clave propia de admin: todo vive en CLAVE_SESION.
@@ -23,18 +22,18 @@ describe("sesión administrativa", () => {
 
   it("un token admin vencido deja de ser válido", () => {
     guardarSesion(cliente)
-    guardarSesionAdmin({ token: "token-admin", venceEn: Math.floor(Date.now() / 1000) - 1 })
+    guardarSesionAdmin({ usuario: { id: 4, username: "admin", nombre: "Administración", email: "admin@test.local" }, token: "token-admin", venceEn: Math.floor(Date.now() / 1000) - 1 })
 
     expect(leerSesionAdmin()).toBeNull()
   })
 
-  it("cerrar la sesión admin conserva los datos de cliente", () => {
+  it("cerrar la sesión admin elimina la identidad administrativa", () => {
     guardarSesion(cliente)
-    guardarSesionAdmin({ token: "token-admin", venceEn: Math.floor(Date.now() / 1000) + 60 })
+    guardarSesionAdmin({ usuario: { id: 4, username: "admin", nombre: "Administración", email: "admin@test.local" }, token: "token-admin", venceEn: Math.floor(Date.now() / 1000) + 60 })
 
     guardarSesionAdmin(null)
 
     expect(leerSesionAdmin()).toBeNull()
-    expect(leerSesion()?.username).toBe("ana")
+    expect(leerSesion()).toBeNull()
   })
 })

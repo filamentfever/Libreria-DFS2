@@ -9,7 +9,6 @@ const cliente: Sesion = {
   email: "ana@mail.cl",
   rut: "12.345.678-5",
   telefono: "+56912345678",
-  password: "Demo1234!",
   token: "token-cliente",
   roles: ["USUARIO"],
 }
@@ -43,7 +42,7 @@ describe("cliente HTTP", () => {
 
   it("también usa el token admin en rutas de cliente", async () => {
     guardarSesion(cliente)
-    guardarSesionAdmin({ token: "token-admin", venceEn: Math.floor(Date.now() / 1000) + 60 })
+    guardarSesionAdmin({ usuario: { id: 4, username: "admin", nombre: "Administración", email: "admin@test.local" }, token: "token-admin", venceEn: Math.floor(Date.now() / 1000) + 60 })
     const fetchMock = vi.fn().mockResolvedValue(responder({ ok: true }))
     vi.stubGlobal("fetch", fetchMock)
 
@@ -55,7 +54,7 @@ describe("cliente HTTP", () => {
 
   it("un 401 con sesión admin limpia solo la sesión administrativa", async () => {
     guardarSesion(cliente)
-    guardarSesionAdmin({ token: "token-admin", venceEn: Math.floor(Date.now() / 1000) + 60 })
+    guardarSesionAdmin({ usuario: { id: 4, username: "admin", nombre: "Administración", email: "admin@test.local" }, token: "token-admin", venceEn: Math.floor(Date.now() / 1000) + 60 })
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(responder({ mensaje: "Sesión expirada" }, 401)))
 
     await expect(api.get("/api/admin/productos")).rejects.toMatchObject({
@@ -64,7 +63,7 @@ describe("cliente HTTP", () => {
     })
 
     expect(leerSesionAdmin()).toBeNull()
-    expect(leerSesion()?.username).toBe("ana")
+    expect(leerSesion()).toBeNull()
   })
 
   it("mensajeDeError muestra los errores por campo", () => {

@@ -8,7 +8,7 @@ export interface Sesion {
   email: string
   rut: string
   telefono: string
-  password: string
+  id?: number
   /** JWT emitido por usuarios o por el panel admin (se envía como Bearer). */
   token?: string
   venceEn?: number
@@ -44,26 +44,24 @@ export function leerSesion(): Sesion | null {
   try {
     const texto = localStorage.getItem(CLAVE_SESION)
     if (!texto) return null
-    const sesion = JSON.parse(texto) as Partial<Sesion>
-    if (!sesion.username || !sesion.email || !sesion.password) return null
-    return {
-      nombre: sesion.nombre ?? "Cliente",
-      username: sesion.username,
-      email: sesion.email,
-      rut: sesion.rut ?? generarRut(),
-      telefono: sesion.telefono ?? "+56911111111",
-      password: sesion.password,
-      token: typeof sesion.token === "string" ? sesion.token : undefined,
-      venceEn: typeof sesion.venceEn === "number" ? sesion.venceEn : undefined,
-      roles: Array.isArray(sesion.roles) ? sesion.roles : [],
+    const datos = JSON.parse(texto)
+    if (!datos?.username || !datos.email || !datos.token ||
+        (datos.roles?.includes("ADMIN") && !Number.isInteger(datos.id))) {
+      cerrarSesionManual()
+      return null
     }
+    const { id, nombre, username, email, rut, telefono, token, venceEn, roles } = datos
+    const sesion: Sesion = { id, nombre, username, email, rut: rut ?? "", telefono: telefono ?? "",
+      token, venceEn, roles: roles ?? [] }
+    if ("password" in datos) guardarSesion(sesion)
+    return sesion
   } catch {
     return null
   }
 }
 
 export function guardarSesion(sesion: Sesion): void {
-  localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion))
+  localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion, ["id", "nombre", "username", "email", "rut", "telefono", "token", "venceEn", "roles"]))
 }
 
 /**
@@ -105,31 +103,16 @@ export function esAdmin(sesion: Sesion | null): boolean {
   return Boolean(sesion?.roles?.includes("ADMIN"))
 }
 
-/** Guarda el JWT administrativo en la sesión única, conservando la identidad de cliente. */
-export function guardarSesionAdministrativa(admin: { token: string; venceEn: number }): void {
-  const actual = leerSesion()
-  const sufijo = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-  guardarSesion({
-    nombre: actual?.nombre ?? "Cliente Invitado",
-    username: actual?.username ?? `admin_${sufijo}`,
-    email: actual?.email ?? `admin_${sufijo}@libreria.cl`,
-    rut: actual?.rut ?? generarRut(),
-    telefono: actual?.telefono ?? "+56911111111",
-    password: actual?.password ?? "Demo1234!",
-    token: admin.token,
-    venceEn: admin.venceEn,
-    roles: ["ADMIN"],
-  })
+export interface AccesoAdmin {
+  token: string
+  venceEn: number
+  usuario: { id: number; nombre: string; username: string; email: string }
 }
 
-/** Quita solo el JWT administrativo; la cuenta de cliente sigue disponible. */
+export function guardarSesionAdministrativa({ usuario, token, venceEn }: AccesoAdmin): void {
+  guardarSesionManual({ ...usuario, rut: "", telefono: "", token, venceEn, roles: ["ADMIN"] })
+}
+
 export function cerrarSesionAdministrativa(): void {
-  const actual = leerSesion()
-  if (!actual) return
-  localStorage.setItem(CLAVE_SESION, JSON.stringify({
-    ...actual,
-    token: undefined,
-    venceEn: undefined,
-    roles: [],
-  }))
+  if (esAdmin(leerSesion())) cerrarSesionManual()
 }

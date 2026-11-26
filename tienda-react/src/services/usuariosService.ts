@@ -73,13 +73,14 @@ export interface LoginResponse {
   usuario: Usuario
 }
 
+const PASSWORD_DEMO = "Demo1234!"
+
 const SESION_DEMO: Sesion = {
   nombre: "Cliente Demo",
   username: "demo",
   email: "demo@libreria.cl",
   rut: "11111111-1",
   telefono: "+56911111111",
-  password: "Demo1234!",
 }
 
 function crearSesionUnica(): Sesion {
@@ -90,7 +91,6 @@ function crearSesionUnica(): Sesion {
     email: `invitado_${sufijo}@libreria.cl`,
     rut: generarRut(),
     telefono: "+56911111111",
-    password: "Demo1234!",
   }
 }
 
@@ -141,30 +141,41 @@ async function registrar(sesion: Sesion): Promise<LoginResponse> {
     rut: sesion.rut,
     email: sesion.email,
     telefono: sesion.telefono,
-    password: sesion.password,
-    passwordConfirmacion: sesion.password,
+    password: PASSWORD_DEMO,
+    passwordConfirmacion: PASSWORD_DEMO,
   })
+}
+
+async function resolverCuentaGuardada(sesion: Sesion): Promise<Usuario> {
+  return sesion.id ? usuariosService.obtener(sesion.id) : usuariosService.buscarPorNombre(sesion.username)
+}
+
+function finalizarSesionInvitada(sesion: Sesion, respuesta: LoginResponse): Promise<Usuario> | Usuario {
+  // Un login manual puede completarse mientras el carrito prepara la cuenta invitada.
+  const actual = leerSesion()
+  if (actual) return resolverCuentaGuardada(actual)
+  guardarTokenCliente({ ...sesion, id: respuesta.usuario.id }, respuesta.token, respuesta.expiraEn)
+  return respuesta.usuario
 }
 
 /**
  * Devuelve el usuario con el que opera el carrito y deja su JWT guardado.
- * 1. Si ya hay una sesión guardada, la reutiliza (y renueva el token si falta).
+ * 1. Si hay una sesión autenticada, utiliza su identidad.
  * 2. Si no, intenta la cuenta demo; si el username ya existe la recupera.
  * 3. Si el correo/RUT de la demo está ocupado por otra cuenta, crea una cuenta única.
  */
 export async function obtenerOCrearUsuario(): Promise<Usuario> {
   const guardada = leerSesion()
-  const sesion = guardada ?? SESION_DEMO
+  if (guardada) return resolverCuentaGuardada(guardada)
+  const sesion = SESION_DEMO
 
   try {
     const usuario = await usuariosService.buscarPorNombre(sesion.username)
-    if (guardada?.token) return usuario
 
-    // Sesión antigua o demo: pide un token nuevo con las credenciales guardadas.
+    // La cuenta demo usa sus credenciales de desarrollo.
     try {
-      const respuesta = await usuariosService.login(sesion.email, sesion.password)
-      guardarTokenCliente(sesion, respuesta.token, respuesta.expiraEn)
-      return respuesta.usuario
+      const respuesta = await usuariosService.login(sesion.email, PASSWORD_DEMO)
+      return finalizarSesionInvitada(sesion, respuesta)
     } catch {
       return usuario
     }
@@ -174,20 +185,17 @@ export async function obtenerOCrearUsuario(): Promise<Usuario> {
 
   try {
     const respuesta = await registrar(sesion)
-    guardarTokenCliente(sesion, respuesta.token, respuesta.expiraEn)
-    return respuesta.usuario
+    return finalizarSesionInvitada(sesion, respuesta)
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
 
     try {
-      const respuesta = await usuariosService.login(sesion.email, sesion.password)
-      guardarTokenCliente(sesion, respuesta.token, respuesta.expiraEn)
-      return respuesta.usuario
+      const respuesta = await usuariosService.login(sesion.email, PASSWORD_DEMO)
+      return finalizarSesionInvitada(sesion, respuesta)
     } catch {
       const nueva = crearSesionUnica()
       const respuesta = await registrar(nueva)
-      guardarTokenCliente(nueva, respuesta.token, respuesta.expiraEn)
-      return respuesta.usuario
+      return finalizarSesionInvitada(nueva, respuesta)
     }
   }
 }
