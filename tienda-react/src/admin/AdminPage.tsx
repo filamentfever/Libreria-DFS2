@@ -319,91 +319,131 @@ export const AdminPage = () => {
           <div className="admin-main">
             {seccion === "dashboard" && (
               <section id="dashboard">
-                <h2 className="section-title" style={{ fontSize: "1.3rem" }}>
-                  Resumen general
-                </h2>
+                <div className="admin-toolbar" style={{ marginBottom: "1rem" }}>
+                  <div>
+                    <h2 className="section-title" style={{ fontSize: "1.3rem", margin: 0 }}>
+                      Dashboard
+                    </h2>
+                    <p className="form-note" style={{ margin: 0 }}>
+                      Información relevante del negocio en tiempo real.
+                    </p>
+                  </div>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => { recargarAdmin(); recargarPedidos(); }}>
+                    Actualizar
+                  </button>
+                </div>
 
                 {cargandoAdmin && <p className="cargando">Cargando métricas…</p>}
 
-                <div className="stat-cards">
-                  <div className="stat-card">
-                    <p className="value">{stock?.activos ?? 0}</p>
-                    <p className="label">Productos activos</p>
-                  </div>
-                  <div className="stat-card alert">
-                    <p className="value">{stock?.stockBajo ?? 0}</p>
-                    <p className="label">Artículos con stock crítico (&lt; 5)</p>
-                  </div>
-                  <div className="stat-card">
-                    <p className="value">{dashboard?.pedidosPendientes ?? 0}</p>
-                    <p className="label">Pedidos por gestionar</p>
-                  </div>
-                  <div className="stat-card">
-                    <p className="value">{formatoPrecio(dashboard?.ventasTotales ?? 0)}</p>
-                    <p className="label">Ventas totales registradas</p>
-                  </div>
-                </div>
-
-                <div className="admin-card">
-                  <h2>Artículos críticos (stock bajo)</h2>
-                  <div className="table-responsive-x">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>SKU</th>
-                          <th>Producto</th>
-                          <th>Stock</th>
-                          <th>Estado</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(stock?.criticos ?? []).map((producto) => (
-                          <tr key={producto.id} className="fila-stock-bajo">
-                            <td>{producto.sku}</td>
-                            <td>{producto.nombre}</td>
-                            <td>
-                              <span className="badge-stock bajo">
-                                {producto.stock} unid.
-                              </span>
-                            </td>
-                            <td>Reponer pronto</td>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "1rem" }}>
+                  <div className="admin-card" style={{ margin: 0 }}>
+                    <h2>Ventas y pedidos</h2>
+                    <div className="stat-cards" style={{ marginBottom: "1rem" }}>
+                      <div className="stat-card">
+                        <p className="value">{formatoPrecio(dashboard?.ventasTotales ?? 0)}</p>
+                        <p className="label">Ventas confirmadas</p>
+                      </div>
+                      <div className="stat-card">
+                        <p className="value">{dashboard?.cantidadPedidos ?? 0}</p>
+                        <p className="label">Pedidos totales</p>
+                      </div>
+                      <div className="stat-card alert">
+                        <p className="value">{dashboard?.pedidosPendientes ?? 0}</p>
+                        <p className="label">Por gestionar</p>
+                      </div>
+                    </div>
+                    <div className="table-responsive-x">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Estado</th>
+                            <th>Cantidad</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {Object.entries(dashboard?.pedidosPorEstado ?? {}).map(([estado, cantidad]) => (
+                            <tr key={estado}>
+                              <td><span className={claseEstado(estado)}>{estado.replace(/_/g, " ")}</span></td>
+                              <td>{cantidad}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {Object.keys(dashboard?.pedidosPorEstado ?? {}).length === 0 && (
+                      <p className="form-note">Aún no hay pedidos registrados.</p>
+                    )}
                   </div>
-                  {(stock?.criticos ?? []).length === 0 && (
-                    <p className="form-note">
-                      No hay artículos con stock crítico por el momento.
-                    </p>
-                  )}
-                </div>
 
-                <div className="admin-card" style={{ marginTop: "1.5rem" }}>
-                  <h2>Productos más vendidos</h2>
-                  <div className="table-responsive-x">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Producto</th>
-                          <th>Unidades</th>
-                          <th>Ingresos</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(dashboard?.productosMasVendidos ?? []).map((producto) => (
-                          <tr key={producto.productoId}>
-                            <td>{producto.nombre}</td>
-                            <td>{producto.unidadesVendidas}</td>
-                            <td>{formatoPrecio(producto.ingresos)}</td>
+                  <div className="admin-card" style={{ margin: 0 }}>
+                    <h2>Inventario</h2>
+                    <div className="stat-cards" style={{ marginBottom: "1rem" }}>
+                      <div className="stat-card">
+                        <p className="value">{stock?.activos ?? 0}</p>
+                        <p className="label">Productos activos</p>
+                      </div>
+                      <div className="stat-card alert">
+                        <p className="value">{stock?.stockBajo ?? 0}</p>
+                        <p className="label">Stock crítico</p>
+                      </div>
+                    </div>
+                    <div className="table-responsive-x">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Producto</th>
+                            <th>Stock</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {(stock?.criticos ?? []).slice(0, 5).map((producto) => (
+                            <tr key={producto.id} className="fila-stock-bajo">
+                              <td>{producto.nombre}</td>
+                              <td><span className="badge-stock bajo">{producto.stock} unid.</span></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {(stock?.criticos ?? []).length === 0 && (
+                      <p className="form-note">No hay artículos con stock crítico.</p>
+                    )}
                   </div>
-                  {(dashboard?.productosMasVendidos ?? []).length === 0 && (
-                    <p className="form-note">Aún no hay ventas registradas.</p>
-                  )}
+
+                  <div className="admin-card" style={{ margin: 0 }}>
+                    <h2>Clientes y destacados</h2>
+                    <div className="stat-cards" style={{ marginBottom: "1rem" }}>
+                      <div className="stat-card">
+                        <p className="value">{dashboard?.usuariosRegistrados ?? 0}</p>
+                        <p className="label">Usuarios registrados</p>
+                      </div>
+                      <div className="stat-card">
+                        <p className="value">{(dashboard?.productosMasVendidos ?? []).length}</p>
+                        <p className="label">Productos con ventas</p>
+                      </div>
+                    </div>
+                    <div className="table-responsive-x">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Producto</th>
+                            <th>Unidades</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(dashboard?.productosMasVendidos ?? []).slice(0, 5).map((producto) => (
+                            <tr key={producto.productoId}>
+                              <td>{producto.nombre}</td>
+                              <td>{producto.unidadesVendidas}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {(dashboard?.productosMasVendidos ?? []).length === 0 && (
+                      <p className="form-note">Aún no hay ventas registradas.</p>
+                    )}
+                  </div>
                 </div>
               </section>
             )}

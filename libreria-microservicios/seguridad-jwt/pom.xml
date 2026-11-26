@@ -16,6 +16,12 @@
     <description>Emisión y validación de JSON Web Tokens (HS256) sin dependencias externas</description>
 
     <dependencies>
+        <!-- Solo para @Configuration/@Bean/@Value; el motor JWT sigue sin dependencias externas. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

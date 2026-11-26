@@ -10,6 +10,8 @@ export type MedioPago = "TARJETA" | "TRANSFERENCIA"
 export type TipoEntrega = "DOMICILIO" | "RETIRO"
 
 export interface CheckoutPayload {
+  intentoCompra?: string
+  totalEsperado?: number
   carritoId: number
   medioPago: MedioPago
   cuponCodigo?: string

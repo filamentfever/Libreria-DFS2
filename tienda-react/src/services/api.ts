@@ -3,8 +3,8 @@
 // Por defecto usa el Gateway (8080), que enruta /api/productos al catálogo (8097)
 // y /api/carritos al carrito (8083).
 
-import { guardarSesionAdmin, leerSesionAdmin, rutaAdmin } from "./sesionAdmin"
-import { leerSesion } from "./sesionUsuario"
+import { guardarSesionAdmin } from "./sesionAdmin"
+import { esAdmin, leerSesion } from "./sesionUsuario"
 
 export const API_URL: string = (import.meta.env.VITE_API_URL ?? "http://localhost:8080").replace(
   /\/+$/,
@@ -51,15 +51,9 @@ async function leerCuerpo(response: Response): Promise<unknown> {
 
 async function pedir<T>(ruta: string, init: RequestInit = {}): Promise<T> {
   let response: Response
-  const esRutaAdmin = rutaAdmin(ruta, init.method ?? "GET")
-  const sesion = esRutaAdmin ? leerSesionAdmin() : null
-  // Los endpoints de cliente protegidos esperan el JWT emitido en el login.
-  const tokenUsuario = esRutaAdmin ? null : leerSesion()?.token ?? null
-  const autorizacion = sesion
-    ? `Bearer ${sesion.token}`
-    : tokenUsuario
-      ? `Bearer ${tokenUsuario}`
-      : null
+  // Un solo token para todo: el Gateway y los microservicios deciden por el claim `aud`.
+  const sesion = leerSesion()
+  const autorizacion = sesion?.token ? `Bearer ${sesion.token}` : null
 
   try {
     response = await fetch(`${API_URL}${ruta}`, {
@@ -80,7 +74,7 @@ async function pedir<T>(ruta: string, init: RequestInit = {}): Promise<T> {
   const cuerpo = await leerCuerpo(response)
 
   if (!response.ok) {
-    if (response.status === 401 && sesion && leerSesionAdmin()?.token === sesion.token) {
+    if (response.status === 401 && esAdmin(leerSesion())) {
       guardarSesionAdmin(null)
     }
     const detalle =

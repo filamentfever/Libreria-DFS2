@@ -11,7 +11,7 @@ import type {
 import type { CotizacionEnvio } from "@/services/pedidosService"
 
 export function useCotizacionEnvio(comuna: string) {
-  const [cotizacion, setCotizacion] = useState<CotizacionEnvio | null>(null)
+  const [cotizacion, setCotizacion] = useState<{ comuna: string; datos: CotizacionEnvio } | null>(null)
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState("")
 
@@ -28,7 +28,7 @@ export function useCotizacionEnvio(comuna: string) {
     enviosService
       .cotizar(comuna)
       .then((datos) => {
-        if (activo) setCotizacion(datos)
+        if (activo) setCotizacion({ comuna, datos })
       })
       .catch((ex) => {
         if (!activo) return
@@ -44,7 +44,7 @@ export function useCotizacionEnvio(comuna: string) {
     }
   }, [comuna])
 
-  return { cotizacion, cargando, error }
+  return { cotizacion: cotizacion?.comuna === comuna ? cotizacion.datos : null, cargando, error }
 }
 
 export function usePuntosRetiro(ciudad?: string) {

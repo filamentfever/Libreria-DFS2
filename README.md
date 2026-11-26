@@ -126,3 +126,15 @@ Queda en `http://localhost:5173`. La URL del backend sale de `VITE_API_URL` (hay
 - Martina Córdova
 - Fabián Millar
 - Ignacio Retamal
+
+## Confirmación y revisión de compras
+
+Reconstruye el backend completo antes de reiniciar. Pedidos y Catálogo comparten el contrato de descuento por lote. El esquema local se actualiza al iniciar, con la configuración de Hibernate del proyecto.
+
+El checkout envía un identificador por intento y muestra el total antes de enviar. Repetir ese identificador devuelve el pedido existente o indica que está en proceso o en revisión. Si el catálogo rechaza un artículo, revierte todo el lote. El carrito se vacía después de confirmar el pedido.
+
+Si en la tienda aparece **requiere revisión**, conserva la referencia y comprueba los registros antes de reiniciar la compra:
+
+1. En la base de Pedidos, busca la referencia en `intento_compra.id` y `pedidos.intento_compra`. Si el pedido está guardado, utiliza ese pedido como resultado.
+2. Si falta el pedido, verifica el resultado del pago simulado con `pagos.referencia = COMPRA-<referencia>` y el inventario con `descuento_compra.intento`. El registro en Catálogo indica que el lote completo se aplicó y muestra qué cantidades se descontaron.
+3. Si quedó un pago aprobado o un descuento sin pedido, resuélvelo como incidencia antes de autorizar otro intento. Para pedidos confirmados cuyo carrito no se pudo vaciar, revisa el pedido y el carrito antes de continuar. Estos casos requieren conciliación manual entre bases.
