@@ -1,13 +1,13 @@
 # Librería Juanin
 
-Tienda online de librería y papelería (cuadernos, lápices, resmas, libros, estuches, etc.). El cliente puede ver el catálogo, filtrar y buscar, armar su carrito, pagar con tarjeta o transferencia y elegir si le despachan a domicilio o retira en una sucursal. También hay un panel de administración para manejar el inventario y los pedidos.
+Tienda online de librería y papelería (cuadernos, lápices, resmas, libros, estuches, etc.). El cliente puede ver el catálogo, filtrar y buscar, armar su carrito, pagar con tarjeta o transferencia y elegir si le despachan a domicilio o retira en una sucursal. También hay un panel de administración para manejar el inventario, los pedidos y los reportes.
 
 Está dividido en dos partes que se levantan por separado:
 
 - **Backend**: microservicios en Java con Spring Boot.
 - **Frontend**: una SPA en React con TypeScript.
 
-El front nunca habla directo con los microservicios, todo pasa por un API Gateway.
+El front nunca habla directo con los microservicios: todo pasa por un API Gateway.
 
 ## Cómo está armado
 
@@ -20,47 +20,64 @@ React (5173)  ->  API Gateway (8080)  ->  microservicios de negocio
 ```
 
 - **Eureka** funciona como directorio: cada servicio se registra al arrancar y el Gateway los encuentra por nombre, sin depender de puertos.
-- **Gateway** es la única entrada. Recibe la petición de React, mira la ruta (`/api/productos/...`, `/api/pedidos/...`) y la manda al servicio que corresponde. También maneja el CORS.
-- Entre servicios se llaman con **OpenFeign** (por ejemplo, pedidos le pregunta stock a catálogo y cobra a través de pagos).
+- **Gateway** es la única entrada. Recibe la petición de React, mira la ruta (`/api/productos/...`, `/api/pedidos/...`) y la manda al servicio que corresponde. También maneja el CORS y deduplica los encabezados que agregan los servicios.
+- **Config Server** (opcional) sirve configuración centralizada desde `config-repo`; los servicios funcionan igual sin él.
+- Entre servicios se llaman con **OpenFeign** (por ejemplo, pedidos le pide stock a catálogo y cobra a través de pagos).
 - Cada servicio sigue la misma estructura: Controller -> Service -> Repository, con DTOs para lo que entra y sale por la API.
 
 ### Servicios
 
-| Servicio | Puerto | Qué hace |
-|---|---|---|
-| `codigoms_eureka` | 8761 | Registro de servicios |
-| `codigoms_config_server` | 8888 | Configuración centralizada (opcional) |
-| `codigoms_gateway` | 8080 | Punto de entrada único |
-| `codigoms_usuarios` | 8081 | Registro, login, recuperar clave, perfil y direcciones |
-| `codigoms_catalogo` | 8097 | Productos, categorías, búsqueda, stock e inventario |
-| `codigoms_carrito` | 8083 | Carrito de cada usuario |
-| `codigoms_pagos` | 8084 | Pago con tarjeta (simulado), cupones y datos de transferencia |
-| `codigoms_pedidos` | 8085 | Checkout y pedidos |
-| `codigoms_envios` | 8086 | Cotización de despacho, seguimiento y puntos de retiro |
-| `codigoms_resenas` | 8087 | Reseñas y promedio de valoración |
-| `codigoms_notificaciones` | 8088 | Cola de correos (registro, pedido, alertas) |
-| `codigoms_admin` | 8089 | Dashboard y reportes para el panel admin |
+| Servicio | Puerto | Base de datos | Qué hace |
+|---|---|---|---|
+| `codigoms_eureka` | 8761 | — | Registro de servicios |
+| `codigoms_config_server` | 8888 | — | Configuración centralizada (opcional) |
+| `codigoms_gateway` | 8080 | — | Punto de entrada único |
+| `codigoms_usuarios` | 8081 | `libreria_usuarios` | Registro, login, recuperar clave, perfil y direcciones |
+| `codigoms_catalogo` | 8097 | `libreria_catalogo` | Productos, categorías, búsqueda, stock e inventario |
+| `codigoms_carrito` | 8083 | `libreria_carrito` | Carrito de cada usuario |
+| `codigoms_pagos` | 8084 | `libreria_pagos` | Pago con tarjeta (simulado), cupones y datos de transferencia |
+| `codigoms_pedidos` | 8085 | `libreria_pedidos` | Checkout y pedidos |
+| `codigoms_envios` | 8086 | `libreria_envios` | Cotización de despacho, seguimiento y puntos de retiro |
+| `codigoms_resenas` | 8087 | `libreria_resenas` | Reseñas y promedio de valoración |
+| `codigoms_notificaciones` | 8088 | `libreria_notificaciones` | Cola de correos (registro, pedido, alertas) |
+| `codigoms_admin` | 8089 | `libreria_admin` | Dashboard, ventas, stock y reportes |
+
+Los módulos `seguridad-jwt` y `seguridad-admin` son librerías compartidas (no se levantan solas): exponen el filtro, el validador de tokens y la anotación `@RequiereAcceso`.
 
 ### Cómo es una compra
 
-Cuando el cliente paga, el front hace un `POST /api/pedidos` y el servicio de pedidos coordina todo: lee el carrito, revisa el stock en catálogo, calcula el despacho, valida el cupón y cobra en pagos. Si el pago se rechaza no se crea nada. Si pasa, guarda el pedido (número `ORD-1001` en adelante), descuenta el stock y vacía el carrito.
+El front envía `POST /api/pedidos` con el carrito, el medio de pago y un **identificador de intento** (`intentoCompra`). El servicio de pedidos:
+
+1. Lee el carrito y vuelve a calcular precios, cupón y despacho.
+2. Compara el total con el que vio el cliente (`totalEsperado`); si cambió, corta.
+3. Crea el pedido y **reserva el stock** en catálogo.
+4. Recién entonces cobra en pagos (si es tarjeta).
+5. Si el cobro se rechaza, **devuelve el stock** y el pedido no queda (rollback).
+6. Si todo sale bien, marca el pedido como `NUEVO`, guarda el código de autorización y vacía el carrito.
+
+El checkout es **idempotente**: repetir el mismo `intentoCompra` devuelve el pedido ya creado en vez de cobrar o descontar dos veces. El detalle del arreglo (stock bloqueado, cobros sin pedido, reintentos) está en [CAMBIOS.md](CAMBIOS.md).
 
 ## Qué hay en el repo
 
 ```
-libreria-microservicios/   backend (parent pom + 12 módulos)
+libreria-microservicios/   backend (parent pom + 12 módulos + 2 librerías de seguridad)
 tienda-react/              frontend en React + TypeScript + Vite
-cod_tienda/                primera versión de la tienda (HTML/Bootstrap estático)
-documentos/                documentación del proyecto
+README.md                  este archivo
+CAMBIOS.md                 detalle del fix del checkout y del stock
+.gitignore                 ignora node_modules, target, dist, coverage, .env y logs
 ```
+
+El repo se guarda **sin dependencias ni artefactos generados**. Después de clonarlo hay que ejecutar `npm install` y compilar con Maven (ver más abajo).
 
 ## Tecnologías
 
 - Java 21, Spring Boot 4.0.5, Spring Cloud 2025.1.2 (Eureka, Gateway, OpenFeign, Config)
-- Spring Data JPA con MySQL/MariaDB
+- Spring Data JPA con MySQL/MariaDB (`ddl-auto=update`: las tablas se crean/ajustan solas)
 - JWT (HS256) para las sesiones de cliente y del panel admin
 - JUnit 5, Mockito y AssertJ para las pruebas unitarias
-- React 19, TypeScript, Vite y react-router
+- React 19, TypeScript 7, Vite 8, react-router 8
+- Tailwind CSS 3 + shadcn/ui + lucide-react
+- Vitest + Testing Library para las pruebas del front y oxlint para el lint
 
 ## Autenticación con JWT
 
@@ -78,11 +95,28 @@ documentos/                documentación del proyecto
   - `APP_ADMIN_SECRET`: firma de las sesiones administrativas (mínimo 32 caracteres).
   - `APP_JWT_DURACION`: duración del token de cliente en segundos (por defecto 28800 = 8 h).
 
+## API principal
+
+Todo entra por el Gateway (`http://localhost:8080`).
+
+| Ruta | Servicio | Para qué |
+|---|---|---|
+| `GET /api/productos`, `/categorias`, `/sugerencias`, `/slug/{slug}` | catálogo | Catálogo público |
+| `POST/PUT/DELETE /api/productos/**`, `PATCH /{id}/stock` | catálogo | Administración de productos (rol `ADMIN`) |
+| `POST /api/productos/stock/lote/descontar-stock` | catálogo | Reserva de stock del checkout (`STOCK_INTERNO`) |
+| `POST /api/productos/stock/lote/reponer-stock` | catálogo | Compensación si el pago falla (`STOCK_INTERNO`) |
+| `POST /api/carritos`, `POST /{id}/items`, `PATCH/DELETE /{id}/items/{itemId}` | carrito | Carrito |
+| `POST /api/pedidos`, `GET /api/pedidos/usuario/{usuario}` | pedidos | Checkout e historial |
+| `PATCH /api/pedidos/{id}/estado`, `PUT /{id}/comprobante-transferencia` | pedidos | Gestión del pedido |
+| `POST /api/pagos/tarjeta`, `GET /api/pagos/cupones/{codigo}` | pagos | Cobro simulado y cupones |
+| `GET /api/envios/cotizacion`, `GET/POST /api/retiros/**` | envíos | Despacho y puntos de retiro |
+| `POST /api/resenas`, `GET /api/resenas/producto/{id}` | reseñas | Reseñas por producto |
+| `POST /api/notificaciones/**` | notificaciones | Cola de correos |
+| `POST /api/admin/acceso`, `GET /api/admin/dashboard`, `/ventas`, `/stock`, `/reportes/**` | admin | Panel de administración |
+
 ## Cómo correrlo
 
 Necesitas JDK 21, Maven, Node.js y MySQL o MariaDB encendido (con XAMPP funciona). Las bases `libreria_*` se crean solas la primera vez, y el usuario por defecto es `root` sin clave (se puede cambiar con las variables `DB_USER` y `DB_PASSWORD`).
-
-> ¿Prefieres no escribir comandos? Con `F5` en VS Code levantas todo. Ver [COMO-CORRER-EN-VSCODE.md](COMO-CORRER-EN-VSCODE.md).
 
 **Backend.** El orden importa: Eureka primero, el Gateway al final y los de negocio en el medio, cada uno en su terminal.
 
@@ -102,39 +136,35 @@ cd tienda-react
 npm install
 npm run dev
 ```
+
 Queda en `http://localhost:5173`. La URL del backend sale de `VITE_API_URL` (hay un `.env.example` de referencia) y por defecto apunta al Gateway en `http://localhost:8080`. En PowerShell, si `npm` da error de scripts, usa `npm.cmd` o la terminal de cmd.
 
-**Tests.** Desde `libreria-microservicios`, `mvn test` corre las pruebas de todos los módulos.
+**Tests.**
+
+```bash
+cd libreria-microservicios && mvn test     # backend
+cd tienda-react && npm test                # frontend (Vitest)
+cd tienda-react && npm run lint            # oxlint
+cd tienda-react && npm run build           # tsc -b + vite build
+```
 
 ## Cosas útiles al probar
 
-- Al abrir el front se crea solo un usuario (`demo` o un invitado) con su carrito, así que se puede comprar sin registrarse.
+- Al abrir el front se crea/recupera solo un usuario de prueba (`demo` / `demo@libreria.cl` / `Demo1234!`) con su carrito, así que se puede comprar sin registrarse. Si no hay sesión, la app usa un invitado (`invitado_xxxx`).
 - El pago con tarjeta es simulado: una tarjeta que termina en `0000` da saldo insuficiente y una que termina en `9999` da error temporal. Cualquier otra valida bien.
+- Los datos de ejemplo se cargan solo si la base está vacía: 6 productos de catálogo, el cupón `VUELTAACLASES` (15 %) y 4 puntos de retiro (uno inactivo a propósito).
 - Los correos salen en modo `simulado` (solo se registran). Para enviarlos de verdad hay que cambiar `app.correo.modo` a `smtp` en `codigoms_notificaciones` y configurar el correo.
-- Los productos de ejemplo se cargan solo si la base del catálogo está vacía.
+- Rutas del front: `/`, `/catalogo`, `/producto/:slug`, `/carrito`, `/favoritos`, `/pedidos`, `/perfil`, `/contacto` y el panel `/adm`.
 
-## Pendientes y limitaciones
+## Limitaciones conocidas
 
-- No hay autenticación con tokens: el login devuelve los datos del usuario y la sesión se guarda en el navegador.
-- El panel `/adm` y los endpoints de admin no validan roles.
-- Cada servicio tiene su propia base, así que no hay una transacción que cubra todo el checkout. Si falla un paso del final, el pedido ya queda guardado.
+- Cada servicio tiene su propia base, así que no hay una transacción distribuida que cubra todo el checkout. Se mitiga con el orden pedido -> stock -> cobro, la compensación de stock y la idempotencia por `intentoCompra`/`referencia`, pero una caída entre servicios puede requerir conciliación manual.
 - Los favoritos se guardan en el navegador, no hay servicio para eso en el backend.
 - El pago y el envío de correos están simulados.
+- No hay reintentos automáticos de la cola de correos ni monitoreo; si un servicio se cae, el Gateway responde 503 hasta que vuelva a registrarse en Eureka.
 
 ## Integrantes
 
 - Martina Córdova
 - Fabián Millar
 - Ignacio Retamal
-
-## Confirmación y revisión de compras
-
-Reconstruye el backend completo antes de reiniciar. Pedidos y Catálogo comparten el contrato de descuento por lote. El esquema local se actualiza al iniciar, con la configuración de Hibernate del proyecto.
-
-El checkout envía un identificador por intento y muestra el total antes de enviar. Repetir ese identificador devuelve el pedido existente o indica que está en proceso o en revisión. Si el catálogo rechaza un artículo, revierte todo el lote. El carrito se vacía después de confirmar el pedido.
-
-Si en la tienda aparece **requiere revisión**, conserva la referencia y comprueba los registros antes de reiniciar la compra:
-
-1. En la base de Pedidos, busca la referencia en `intento_compra.id` y `pedidos.intento_compra`. Si el pedido está guardado, utiliza ese pedido como resultado.
-2. Si falta el pedido, verifica el resultado del pago simulado con `pagos.referencia = COMPRA-<referencia>` y el inventario con `descuento_compra.intento`. El registro en Catálogo indica que el lote completo se aplicó y muestra qué cantidades se descontaron.
-3. Si quedó un pago aprobado o un descuento sin pedido, resuélvelo como incidencia antes de autorizar otro intento. Para pedidos confirmados cuyo carrito no se pudo vaciar, revisa el pedido y el carrito antes de continuar. Estos casos requieren conciliación manual entre bases.

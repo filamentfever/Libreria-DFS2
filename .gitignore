@@ -1,0 +1,22 @@
+# Dependencias y artefactos generados
+node_modules/
+dist/
+dist-ssr/
+coverage/
+target/
+*.tsbuildinfo
+
+# Entornos y secretos
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# Editores / sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

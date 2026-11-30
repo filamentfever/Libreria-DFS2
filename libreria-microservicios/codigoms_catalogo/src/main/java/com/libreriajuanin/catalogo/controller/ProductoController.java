@@ -135,6 +135,15 @@ public class ProductoController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Compensa el stock cuando el pago se rechaza después de reservarlo. */
+    @RequiereAcceso(RequiereAcceso.Tipo.STOCK_INTERNO)
+    @PostMapping("/stock/lote/reponer-stock")
+    public ResponseEntity<Void> reponerLote(@RequestBody java.util.Map<Long, Integer> cantidades,
+            @org.springframework.web.bind.annotation.RequestHeader(name = "Idempotency-Key", required = false) String intento) {
+        productoService.reponerLote(cantidades, intento);
+        return ResponseEntity.noContent().build();
+    }
+
     /** Lo llama codigoms_pedidos al confirmar una compra. */
     @RequiereAcceso(RequiereAcceso.Tipo.STOCK_INTERNO)
     @PostMapping("/{id}/descontar-stock")

@@ -11,7 +11,8 @@ public class AutorizacionStockFeign {
     @Bean
     RequestInterceptor autorizarDescuentoStock(ControlAcceso acceso) {
         return template -> {
-            if (acceso.configurado() && template.path().endsWith("/descontar-stock")) {
+            if (acceso.configurado() && (template.path().endsWith("/descontar-stock")
+                    || template.path().endsWith("/reponer-stock"))) {
                 template.header("Authorization", "Bearer " + acceso.emitir(RequiereAcceso.Tipo.STOCK_INTERNO, 60));
             }
         };

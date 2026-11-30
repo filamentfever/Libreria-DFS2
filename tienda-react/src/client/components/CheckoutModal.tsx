@@ -9,7 +9,7 @@ import { useCotizacionEnvio } from "@/hooks/useEnvios"
 import { pedidosService } from "@/services/pedidosService"
 import type { CheckoutPayload, MedioPago, Pedido, TipoEntrega } from "@/services/pedidosService"
 import { formatoPrecio } from "@/services/catalogoService"
-import { mensajeDeError } from "@/services/api"
+import { ApiError, mensajeDeError } from "@/services/api"
 
 interface Props {
   abierto: boolean
@@ -179,6 +179,12 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
       setPaso("resultado")
       onExito?.(creado)
     } catch (ex) {
+      // Si la clave quedó reservada por un intento viejo que nunca generó pedido,
+      // se descarta para que el próximo envío use una referencia nueva.
+      if (ex instanceof ApiError && ex.status === 409 && /sigue en proceso|requiere revisi/i.test(ex.message)) {
+        sessionStorage.removeItem(`libreria.compra.${carrito.id}`)
+        intento.current = null
+      }
       setError(mensajeDeError(ex))
       setPaso("formulario")
     } finally {

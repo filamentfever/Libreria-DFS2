@@ -73,6 +73,17 @@ public class PagoService {
      * cualquier otra con formato válido → aprobada (ej. 4111 1111 1111 1111).
      */
     public ResultadoPagoDTO pagarConTarjeta(PagoTarjetaRequestDTO dto) {
+        // Idempotencia: si esta compra ya fue aprobada, se devuelve el mismo resultado.
+        if (dto.getReferencia() != null && !dto.getReferencia().isBlank()) {
+            Optional<Pago> previo = pagoRepository.findFirstByReferenciaOrderByIdDesc(dto.getReferencia());
+            if (previo.isPresent() && "APROBADO".equals(previo.get().getEstado())) {
+                ResultadoPagoDTO repetido = new ResultadoPagoDTO();
+                repetido.setAprobado(true);
+                repetido.setCodigoAutorizacion(previo.get().getCodigoAutorizacion());
+                repetido.setMensaje("Pago ya aprobado para esta compra.");
+                return repetido;
+            }
+        }
         Map<String, String> errores = validarTarjeta(dto);
         if (!errores.isEmpty()) {
             ResultadoPagoDTO r = rechazo("datos_invalidos", "Revisa los datos de la tarjeta.", true);

@@ -212,12 +212,13 @@ public class ProductoService {
     }
 
     public void descontarLote(Map<Long, Integer> cantidades, String intento) {
-        if (cantidades == null || cantidades.isEmpty() || cantidades.entrySet().stream()
-                .anyMatch(e -> e.getKey() == null || e.getKey() < 1 || e.getValue() == null || e.getValue() < 1)) {
-            throw new ReglaNegocioException("Indica productos y cantidades válidos.");
-        }
+        validarCantidades(cantidades);
         var ordenadas = new java.util.TreeMap<>(cantidades);
         if (intento != null) {
+            // Idempotencia: si la clave ya se aplicó, no se descuenta dos veces.
+            if (entidades.find(com.libreriajuanin.catalogo.model.DescuentoCompra.class, intento) != null) {
+                return;
+            }
             // El registro y todo el descuento se confirman juntos.
             entidades.persist(new com.libreriajuanin.catalogo.model.DescuentoCompra(intento, ordenadas.toString()));
             entidades.flush();
@@ -230,6 +231,29 @@ public class ProductoService {
             }
             p.setStock(p.getStock() - entrada.getValue());
             aplicarReglaStock(p);
+        }
+    }
+
+    /** Compensa un descuento cuando el pago es rechazado o el checkout falla después de reservar stock. */
+    public void reponerLote(Map<Long, Integer> cantidades, String intento) {
+        validarCantidades(cantidades);
+        var ordenadas = new java.util.TreeMap<>(cantidades);
+        for (var entrada : ordenadas.entrySet()) {
+            Producto p = productoRepository.buscarParaStock(entrada.getKey())
+                    .orElseThrow(() -> new RecursoNoEncontradoException("No se encontró el producto " + entrada.getKey()));
+            p.setStock(p.getStock() + entrada.getValue());
+            aplicarReglaStock(p);
+        }
+        if (intento != null) {
+            var registro = entidades.find(com.libreriajuanin.catalogo.model.DescuentoCompra.class, intento);
+            if (registro != null) entidades.remove(registro);
+        }
+    }
+
+    private void validarCantidades(Map<Long, Integer> cantidades) {
+        if (cantidades == null || cantidades.isEmpty() || cantidades.entrySet().stream()
+                .anyMatch(e -> e.getKey() == null || e.getKey() < 1 || e.getValue() == null || e.getValue() < 1)) {
+            throw new ReglaNegocioException("Indica productos y cantidades válidos.");
         }
     }
 

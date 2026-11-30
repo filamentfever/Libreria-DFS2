@@ -61,9 +61,18 @@ public class ConfirmacionCompra {
             transaccion.executeWithoutResult(tx -> intentos.eliminarPorId(id));
             throw ex;
         } catch (RuntimeException ex) {
-            LOG.error("Compra pendiente de revisión: intento {}, carrito {}, error {}",
-                    id, dto.getCarritoId(), ex.getClass().getSimpleName());
-            throw conflicto("No se pudo confirmar el resultado de la compra. Referencia para revisión: " + id);
+            // Si el pedido alcanzó a guardarse, se devuelve (reintento tras un timeout de red).
+            var yaCreado = transaccion.execute(tx -> pedidos.findByIntentoCompra(id).map(servicio::aDTO));
+            if (yaCreado.isPresent()) {
+                return yaCreado.get();
+            }
+            // No hay pedido: el intento no debe quedar bloqueado. El cobro es idempotente
+            // por referencia, así que reintentar con la misma clave no duplica el pago.
+            transaccion.executeWithoutResult(tx -> intentos.eliminarPorId(id));
+            LOG.error("Compra revertida: intento {}, carrito {}, error {}",
+                    id, dto.getCarritoId(), ex.getClass().getSimpleName(), ex);
+            throw conflicto("No se pudo completar la compra y no se generó ningún pedido. "
+                    + "Puedes intentarlo de nuevo. Referencia: " + id);
         }
         try {
             carrito.vaciarCarrito(dto.getCarritoId());

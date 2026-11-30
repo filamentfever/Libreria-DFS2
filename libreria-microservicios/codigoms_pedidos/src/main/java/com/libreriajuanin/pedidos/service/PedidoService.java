@@ -27,6 +27,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class PedidoService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(PedidoService.class);
 
     public static final String ENTREGA_DOMICILIO = "DOMICILIO";
     public static final String ENTREGA_RETIRO = "RETIRO";
@@ -135,20 +139,12 @@ public class PedidoService {
         BigDecimal iva = total.multiply(IVA).divide(UNO_MAS_IVA, 0, RoundingMode.HALF_UP);
         BigDecimal neto = total.subtract(iva);
 
-        // 5. Pago (HU-52, HU-54, HU-58): si se rechaza, no se crea nada
-        String codigoAutorizacion = null;
-        boolean pagoConfirmado = false;
-        if (PAGO_TARJETA.equals(medioPago)) {
-            codigoAutorizacion = cobrarConTarjeta(dto, total, intento);
-            pagoConfirmado = true;
-        }
-
-        // 6. Pedido
+        // 5. Pedido (el estado de pago se define después de cobrar)
         Pedido pedido = new Pedido();
         pedido.setUsuario(carrito.getUsuario());
         pedido.setIntentoCompra(intento);
         pedido.setFecha(LocalDate.now());
-        pedido.setEstado(pagoConfirmado ? EstadoPedido.NUEVO : EstadoPedido.PENDIENTE);
+        pedido.setEstado(EstadoPedido.PENDIENTE);
         pedido.setEntrega(entrega);
         pedido.setDireccionDespacho(direccion);
         pedido.setComuna(ENTREGA_DOMICILIO.equals(entrega) ? dto.getComuna() : null);
@@ -160,8 +156,8 @@ public class PedidoService {
         pedido.setTotal(total);
         pedido.setCupon(cuponAplicado);
         pedido.setMedioPago(medioPago);
-        pedido.setPagoConfirmado(pagoConfirmado);
-        pedido.setCodigoAutorizacion(codigoAutorizacion);
+        pedido.setPagoConfirmado(false);
+        pedido.setCodigoAutorizacion(null);
         for (ItemCarritoDTO i : carrito.getItems()) {
             pedido.getItems().add(new ItemPedido(i.getProductoId(), i.getNombreProducto(), i.getPrecioUnitario(), i.getCantidad(), pedido));
         }
@@ -169,12 +165,30 @@ public class PedidoService {
         guardado.setNumero("ORD-" + (1000 + guardado.getId()));
         guardado = pedidoRepository.save(guardado);
 
-        // 7. Efectos sobre los otros microservicios (HU-59, HU-69)
+        // 6. Reservar stock ANTES de cobrar (HU-59, HU-69). Si el cobro falla, se repone.
         var cantidades = new java.util.TreeMap<Long, Integer>();
         for (ItemCarritoDTO item : carrito.getItems()) {
             cantidades.merge(item.getProductoId(), item.getCantidad(), Math::addExact);
         }
         catalogoClient.descontarLote(cantidades, intento);
+
+        // 7. Pago (HU-52, HU-54, HU-58): si se rechaza, se repone el stock y no queda pedido.
+        String codigoAutorizacion = null;
+        boolean pagoConfirmado = false;
+        if (PAGO_TARJETA.equals(medioPago)) {
+            try {
+                codigoAutorizacion = cobrarConTarjeta(dto, total, intento);
+            } catch (RuntimeException ex) {
+                reponerStock(cantidades, intento, ex);
+                throw ex;
+            }
+            pagoConfirmado = true;
+        }
+        guardado.setEstado(pagoConfirmado ? EstadoPedido.NUEVO : EstadoPedido.PENDIENTE);
+        guardado.setPagoConfirmado(pagoConfirmado);
+        guardado.setCodigoAutorizacion(codigoAutorizacion);
+        guardado = pedidoRepository.save(guardado);
+
         if (intento == null) carritoClient.vaciarCarrito(carrito.getId());
         return aDTO(guardado);
     }
@@ -298,6 +312,15 @@ public class PedidoService {
     }
 
     // ================================================================ auxiliares
+
+    /** Compensa la reserva de stock si el cobro falla, para no dejar unidades bloqueadas sin pedido. */
+    private void reponerStock(java.util.Map<Long, Integer> cantidades, String intento, RuntimeException causa) {
+        try {
+            catalogoClient.reponerLote(cantidades, intento);
+        } catch (RuntimeException ex) {
+            LOG.error("No se pudo reponer el stock del intento {} tras fallar el pago", intento, ex);
+        }
+    }
 
     private String cobrarConTarjeta(CheckoutRequestDTO dto, BigDecimal total, String intento) {
         TarjetaDTO t = dto.getTarjeta();
