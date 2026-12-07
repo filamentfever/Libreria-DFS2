@@ -2,6 +2,7 @@ package com.libreriajuanin.gateway;
 
 import com.libreriajuanin.seguridad.jwt.JwtInvalidoException;
 import com.libreriajuanin.seguridad.jwt.SesionAutenticada;
+import com.libreriajuanin.seguridad.jwt.TokenServicio;
 import com.libreriajuanin.seguridad.jwt.ValidadorSesiones;
 import java.nio.charset.StandardCharsets;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -27,10 +28,13 @@ public class FiltroJwtGateway implements GlobalFilter, Ordered {
 
     private final ValidadorSesiones validador;
     private final PoliticasSeguridad politicas;
+    private final TokenServicio tokenServicio;
 
-    public FiltroJwtGateway(ValidadorSesiones validador, PoliticasSeguridad politicas) {
+    public FiltroJwtGateway(ValidadorSesiones validador, PoliticasSeguridad politicas,
+                            TokenServicio tokenServicio) {
         this.validador = validador;
         this.politicas = politicas;
+        this.tokenServicio = tokenServicio;
     }
 
     @Override
@@ -43,7 +47,7 @@ public class FiltroJwtGateway implements GlobalFilter, Ordered {
 
         String ruta = exchange.getRequest().getPath().value();
         PoliticasSeguridad.Requisito requisito = politicas.requisito(ruta, metodo);
-        if (requisito.esPublico()) return chain.filter(exchange);
+        if (requisito.esPublico()) return chain.filter(conTokenServicio(exchange));
 
         final SesionAutenticada sesion;
         try {
@@ -60,7 +64,16 @@ public class FiltroJwtGateway implements GlobalFilter, Ordered {
                 .header("X-Usuario-Id", sesion.sujeto())
                 .header("X-Roles", String.join(",", sesion.roles()))
                 .build();
-        return chain.filter(exchange.mutate().request(request).build());
+        return chain.filter(conTokenServicio(exchange.mutate().request(request).build()));
+    }
+
+    /** Añade el token de servicio que exige el filtro de cada microservicio. */
+    private ServerWebExchange conTokenServicio(ServerWebExchange exchange) {
+        if (!tokenServicio.configurado()) return exchange;
+        var request = exchange.getRequest().mutate()
+                .header(TokenServicio.CABECERA, tokenServicio.emitir())
+                .build();
+        return exchange.mutate().request(request).build();
     }
 
     private ServerWebExchange limpiarIdentidad(ServerWebExchange exchange) {
@@ -68,6 +81,7 @@ public class FiltroJwtGateway implements GlobalFilter, Ordered {
                 .headers(cabeceras -> {
                     cabeceras.remove("X-Usuario-Id");
                     cabeceras.remove("X-Roles");
+                    cabeceras.remove(TokenServicio.CABECERA);
                 })
                 .build();
         return exchange.mutate().request(request).build();

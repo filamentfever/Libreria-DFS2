@@ -11,7 +11,8 @@ public class ConfiguracionJwt {
     @Bean
     public ValidadorSesiones validadorSesiones(
             @Value("${app.jwt.secret:${APP_JWT_SECRET:}}") String secretoCliente,
-            @Value("${APP_ADMIN_SECRET:}") String secretoAdmin) {
-        return new ValidadorSesiones(secretoCliente, secretoAdmin);
+            @Value("${APP_ADMIN_SECRET:}") String secretoAdmin,
+            @Value("${app.servicio.secret:${APP_SERVICE_SECRET:}}") String secretoServicio) {
+        return new ValidadorSesiones(secretoCliente, secretoAdmin, secretoServicio);
     }
 }

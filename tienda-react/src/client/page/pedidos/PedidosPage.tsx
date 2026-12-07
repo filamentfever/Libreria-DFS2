@@ -42,7 +42,8 @@ export const PedidosPage = () => {
         )}
 
         {pedidos.length > 0 && (
-          <table className="data-table">
+          <div className="table-responsive-x">
+            <table className="data-table">
             <thead>
               <tr>
                 <th scope="col">Pedido</th>
@@ -91,6 +92,7 @@ export const PedidosPage = () => {
                             <strong>Medio de pago:</strong> {pedido.medioPago}
                             {pedido.cupon ? ` · Cupón ${pedido.cupon}` : ""}
                           </p>
+                          <div className="table-responsive-x">
                           <table className="data-table">
                             <thead>
                               <tr>
@@ -111,6 +113,7 @@ export const PedidosPage = () => {
                               ))}
                             </tbody>
                           </table>
+                          </div>
                           <p className="detalle-total">
                             Envío: {formatoPrecio(pedido.envio)} · IVA incluido:{" "}
                             {formatoPrecio(pedido.iva)} · <strong>Total: {formatoPrecio(pedido.total)}</strong>
@@ -123,6 +126,7 @@ export const PedidosPage = () => {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </section>

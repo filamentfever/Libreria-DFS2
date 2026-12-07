@@ -848,26 +848,28 @@ export const AdminPage = () => {
                     <strong>Entrega:</strong> {pedidoDetalle.entrega} ·{" "}
                     {pedidoDetalle.direccionDespacho}
                   </p>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Producto</th>
-                        <th>Cantidad</th>
-                        <th>Precio</th>
-                        <th>Subtotal</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pedidoDetalle.items.map((item) => (
-                        <tr key={item.productoId}>
-                          <td>{item.nombreProducto}</td>
-                          <td>{item.cantidad}</td>
-                          <td>{formatoPrecio(item.precioUnitario)}</td>
-                          <td>{formatoPrecio(item.subtotal)}</td>
+                  <div className="table-responsive-x">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Producto</th>
+                          <th>Cantidad</th>
+                          <th>Precio</th>
+                          <th>Subtotal</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {pedidoDetalle.items.map((item) => (
+                          <tr key={item.productoId}>
+                            <td>{item.nombreProducto}</td>
+                            <td>{item.cantidad}</td>
+                            <td>{formatoPrecio(item.precioUnitario)}</td>
+                            <td>{formatoPrecio(item.subtotal)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                   <p style={{ textAlign: "right", fontWeight: 700, marginTop: "0.75rem" }}>
                     Total: {formatoPrecio(pedidoDetalle.total)}
                   </p>

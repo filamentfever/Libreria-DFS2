@@ -353,6 +353,7 @@
 /* ---------- Tabla de compras ---------- */
 
 .cp-table-wrap {
+  position: relative;
   overflow-x: auto;
   border: 1px solid #ece8df;
   border-radius: 6px;

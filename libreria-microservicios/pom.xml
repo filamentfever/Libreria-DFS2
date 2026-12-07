@@ -21,6 +21,7 @@
     <modules>
         <module>seguridad-jwt</module>
         <module>seguridad-admin</module>
+        <module>seguridad-servicio</module>
         <!-- Infraestructura -->
         <module>codigoms_eureka</module>
         <module>codigoms_config_server</module>

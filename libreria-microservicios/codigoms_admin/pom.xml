@@ -18,6 +18,11 @@
     <dependencies>
         <dependency>
             <groupId>com.libreriajuanin</groupId>
+            <artifactId>seguridad-servicio</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.libreriajuanin</groupId>
             <artifactId>seguridad-admin</artifactId>
             <version>${project.version}</version>
         </dependency>

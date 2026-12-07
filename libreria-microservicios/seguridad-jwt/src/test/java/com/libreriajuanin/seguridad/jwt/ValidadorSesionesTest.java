@@ -11,8 +11,10 @@ class ValidadorSesionesTest {
 
     private static final String CLIENTE = "libreria-juanin-secreto-cliente-con-mas-de-32-caracteres";
     private static final String ADMIN = "libreria-juanin-secreto-admin-con-mas-de-32-caracteres";
+    private static final String SERVICIO = "libreria-juanin-secreto-servicio-con-mas-de-32-caracteres";
 
     private final ValidadorSesiones validador = new ValidadorSesiones(CLIENTE, ADMIN);
+    private final ValidadorSesiones validadorConServicio = new ValidadorSesiones(CLIENTE, ADMIN, SERVICIO);
 
     @Test
     void clienteYAdmin_usanElMismoValidadorPeroNoSeMezclan() {
@@ -57,5 +59,43 @@ class ValidadorSesionesTest {
 
         assertThat(sesion.audiencia()).isEqualTo(ValidadorSesiones.AUD_CLIENTE);
         assertThat(sesion.tieneRol(JwtService.ROL_USUARIO)).isTrue();
+    }
+
+    @Test
+    void tokenDeServicio_usaSuPropiaClaveYAudiencia() {
+        String token = validadorConServicio.emitirToken("servicio", TokenServicio.ROL_SERVICIO, 600,
+                ValidadorSesiones.AUD_SERVICIO,
+                List.of(TokenServicio.ROL_SERVICIO, JwtService.ROL_STOCK_INTERNO), Map.of());
+
+        SesionAutenticada sesion = validadorConServicio.validar("Bearer " + token,
+                ValidadorSesiones.AUD_SERVICIO);
+
+        assertThat(sesion.audiencia()).isEqualTo(ValidadorSesiones.AUD_SERVICIO);
+        assertThat(sesion.tieneRol(TokenServicio.ROL_SERVICIO)).isTrue();
+        assertThat(sesion.tieneRol(JwtService.ROL_STOCK_INTERNO)).isTrue();
+        assertThat(sesion.tieneRol(JwtService.ROL_ADMIN)).isFalse();
+    }
+
+    @Test
+    void tokenDeServicio_noAbreRutasDeClienteNiDeAdmin() {
+        String token = validadorConServicio.emitirToken("servicio", TokenServicio.ROL_SERVICIO, 600,
+                ValidadorSesiones.AUD_SERVICIO, List.of(TokenServicio.ROL_SERVICIO), Map.of());
+
+        assertThatThrownBy(() -> validadorConServicio.validar("Bearer " + token,
+                ValidadorSesiones.AUD_ADMIN))
+                .isInstanceOf(JwtInvalidoException.class);
+        assertThatThrownBy(() -> validadorConServicio.validar("Bearer " + token,
+                ValidadorSesiones.AUD_CLIENTE))
+                .isInstanceOf(JwtInvalidoException.class);
+    }
+
+    @Test
+    void tokenDeCliente_noSeAceptaComoTokenDeServicio() {
+        String tokenCliente = validadorConServicio.emitirToken("42", JwtService.ROL_USUARIO, 600,
+                ValidadorSesiones.AUD_CLIENTE, List.of(JwtService.ROL_USUARIO), Map.of());
+
+        assertThatThrownBy(() -> validadorConServicio.validar("Bearer " + tokenCliente,
+                ValidadorSesiones.AUD_SERVICIO))
+                .isInstanceOf(JwtInvalidoException.class);
     }
 }

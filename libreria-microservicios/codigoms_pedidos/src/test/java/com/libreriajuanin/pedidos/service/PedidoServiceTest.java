@@ -124,7 +124,7 @@ class PedidoServiceTest {
     }
 
     @Test
-    void crearPedido_pagoRechazado_lanzaExcepcionYNoCreaNiDescuentaNiVacia() {
+    void crearPedido_pagoRechazado_reponeStockYNoCreaPedidoNiVacia() {
         when(carritoClient.obtenerCarrito(1L)).thenReturn(TestDataFactory.unCarritoDTO());
         when(catalogoClient.obtenerProducto(10L)).thenReturn(TestDataFactory.unProductoDTO(10));
         when(pagosClient.pagarConTarjeta(any(PagoTarjetaRequestDTO.class))).thenReturn(TestDataFactory.pagoRechazado());
@@ -133,8 +133,10 @@ class PedidoServiceTest {
                 .isInstanceOf(PagoRechazadoException.class)
                 .hasMessageContaining("saldo insuficiente");
 
+        // El stock se reserva antes de cobrar y se repone al rechazarse el pago.
+        verify(catalogoClient).descontarLote(any(), any());
+        verify(catalogoClient).reponerLote(any(), any());
         verify(pedidoRepository, never()).save(any());
-        verify(catalogoClient, never()).descontarLote(any(), any());
         verify(carritoClient, never()).vaciarCarrito(any());
     }
 

@@ -161,9 +161,13 @@ public class PedidoService {
         for (ItemCarritoDTO i : carrito.getItems()) {
             pedido.getItems().add(new ItemPedido(i.getProductoId(), i.getNombreProducto(), i.getPrecioUnitario(), i.getCantidad(), pedido));
         }
-        Pedido guardado = pedidoRepository.save(pedido);
-        guardado.setNumero("ORD-" + (1000 + guardado.getId()));
-        guardado = pedidoRepository.save(guardado);
+        // Con un intento de compra el pedido se persiste antes de cobrar para que un
+        // reintento con la misma clave lo recupere. Sin intento (flujo legado) se guarda
+        // recién al final, de modo que un pago rechazado no deje ningún pedido creado.
+        Pedido guardado = pedido;
+        if (intento != null) {
+            guardado = guardarConNumero(pedido);
+        }
 
         // 6. Reservar stock ANTES de cobrar (HU-59, HU-69). Si el cobro falla, se repone.
         var cantidades = new java.util.TreeMap<Long, Integer>();
@@ -184,6 +188,9 @@ public class PedidoService {
             }
             pagoConfirmado = true;
         }
+        if (guardado.getId() == null) {
+            guardado = guardarConNumero(guardado);
+        }
         guardado.setEstado(pagoConfirmado ? EstadoPedido.NUEVO : EstadoPedido.PENDIENTE);
         guardado.setPagoConfirmado(pagoConfirmado);
         guardado.setCodigoAutorizacion(codigoAutorizacion);
@@ -191,6 +198,12 @@ public class PedidoService {
 
         if (intento == null) carritoClient.vaciarCarrito(carrito.getId());
         return aDTO(guardado);
+    }
+
+    private Pedido guardarConNumero(Pedido pedido) {
+        Pedido guardado = pedidoRepository.save(pedido);
+        guardado.setNumero("ORD-" + (1000 + guardado.getId()));
+        return pedidoRepository.save(guardado);
     }
 
     // ================================================================ consultas

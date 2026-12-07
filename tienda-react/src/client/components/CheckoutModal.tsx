@@ -55,6 +55,7 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
   const [campoError, setCampoError] = useState<"direccion" | "sucursal" | "tarjeta" | null>(null)
   const [error, setError] = useState("")
   const [pedido, setPedido] = useState<Pedido | null>(null)
+  const [avisoRecarga, setAvisoRecarga] = useState("")
 
   const { cotizacion, cargando: cotizando, error: errorCotizacion } = useCotizacionEnvio(
     entrega === "DOMICILIO" ? comuna : ""
@@ -79,6 +80,7 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
     setError("")
     setCampoError(null)
     setPedido(null)
+    setAvisoRecarga("")
     setCuponCodigo("")
   }, [abierto])
 
@@ -172,16 +174,21 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
         ...(medioPago === "TARJETA" ? { tarjeta } : {}),
       }
       const creado = await pedidosService.crear(payload)
+      // El pedido ya existe: la confirmación no puede depender de que el carrito se recargue.
       sessionStorage.removeItem(`libreria.compra.${carrito.id}`)
       intento.current = null
       setPedido(creado)
-      await recargar()
       setPaso("resultado")
       onExito?.(creado)
+      try {
+        await recargar()
+      } catch {
+        setAvisoRecarga("El pedido quedó registrado, pero no pudimos actualizar el carrito. Recarga la página para verlo al día.")
+      }
     } catch (ex) {
-      // Si la clave quedó reservada por un intento viejo que nunca generó pedido,
-      // se descarta para que el próximo envío use una referencia nueva.
-      if (ex instanceof ApiError && ex.status === 409 && /sigue en proceso|requiere revisi/i.test(ex.message)) {
+      // Mientras el intento siga en proceso debemos conservar la misma referencia:
+      // así el reintento recibe el pedido asociado y no crea una segunda compra.
+      if (ex instanceof ApiError && ex.status === 409 && /otro carrito/i.test(ex.message)) {
         sessionStorage.removeItem(`libreria.compra.${carrito.id}`)
         intento.current = null
       }
@@ -607,6 +614,9 @@ export function CheckoutModal({ abierto, onCerrar, onExito }: Props) {
                     Tu pedido queda pendiente hasta que envíes el comprobante de transferencia a{" "}
                     {datosTransferencia.email}.
                   </p>
+                )}
+                {avisoRecarga && (
+                  <p className="mini-aviso error" role="alert">{avisoRecarga}</p>
                 )}
                 <div className="d-flex justify-content-center gap-2 mt-3">
                   <Link to="/pedidos" className="btn btn-secondary" onClick={cerrar}>

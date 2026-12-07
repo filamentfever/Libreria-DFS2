@@ -6,6 +6,10 @@ server:
 app:
   jwt:
     secret: ${APP_JWT_SECRET:libreria-juanin-secreto-jwt-de-desarrollo-cambiar-en-produccion}
+  servicio:
+    # Token M2M que el Gateway añade a cada petición reenviada a un microservicio.
+    secret: ${APP_SERVICE_SECRET:libreria-juanin-secreto-servicio-de-desarrollo-cambiar-en-produccion}
+    duracion-segundos: 60
 
 spring:
   application:

@@ -42,7 +42,7 @@ React (5173)  ->  API Gateway (8080)  ->  microservicios de negocio
 | `codigoms_notificaciones` | 8088 | `libreria_notificaciones` | Cola de correos (registro, pedido, alertas) |
 | `codigoms_admin` | 8089 | `libreria_admin` | Dashboard, ventas, stock y reportes |
 
-Los módulos `seguridad-jwt` y `seguridad-admin` son librerías compartidas (no se levantan solas): exponen el filtro, el validador de tokens y la anotación `@RequiereAcceso`.
+Los módulos `seguridad-jwt`, `seguridad-admin` y `seguridad-servicio` son librerías compartidas (no se levantan solas): exponen el filtro, el validador de tokens, la anotación `@RequiereAcceso` y el filtro/interceptor del token de servicio.
 
 ### Cómo es una compra
 
@@ -60,7 +60,7 @@ El checkout es **idempotente**: repetir el mismo `intentoCompra` devuelve el ped
 ## Qué hay en el repo
 
 ```
-libreria-microservicios/   backend (parent pom + 12 módulos + 2 librerías de seguridad)
+libreria-microservicios/   backend (parent pom + 12 módulos + 3 librerías de seguridad)
 tienda-react/              frontend en React + TypeScript + Vite
 README.md                  este archivo
 CAMBIOS.md                 detalle del fix del checkout y del stock
@@ -95,6 +95,28 @@ El repo se guarda **sin dependencias ni artefactos generados**. Después de clon
   - `APP_ADMIN_SECRET`: firma de las sesiones administrativas (mínimo 32 caracteres).
   - `APP_JWT_DURACION`: duración del token de cliente en segundos (por defecto 28800 = 8 h).
 
+### Token de servicio entre microservicios
+
+Además del JWT del usuario, cada petición interna lleva un **token de servicio** (máquina a máquina)
+en la cabecera propia `X-Servicio-Token`. Así, aunque alguien conozca el puerto interno de un
+servicio, no puede invocarlo saltándose el Gateway.
+
+- El **Gateway** valida el JWT del usuario, elimina cualquier `X-Servicio-Token` que venga del
+  cliente y emite uno nuevo para cada petición reenviada.
+- Cada microservicio exige el token con un filtro global. Si falta o no es válido responde
+  `401`; si el servicio no tiene configurado el secreto responde `503`.
+- Las llamadas **OpenFeign** entre servicios añaden el token automáticamente con un interceptor.
+- El token es un JWT HS256 con audiencia `SERVICIO` y roles `SERVICIO` y `STOCK_INTERNO`, y dura
+  **60 segundos** (`app.servicio.duracion-segundos`), de modo que un token filtrado deja de servir
+  casi de inmediato. No reemplaza al JWT del usuario: son capas distintas.
+- Secreto compartido por variable de entorno:
+  - `APP_SERVICE_SECRET`: firma del token de servicio (mínimo 32 caracteres). Tiene un valor de
+    desarrollo por defecto; **cámbialo en producción** y usa el mismo en todos los servicios.
+- Para desactivar la exigencia en un entorno controlado (por ejemplo, pruebas locales aisladas):
+  `app.servicio.exigir-token=false`. Por defecto está activa.
+- Rutas de infraestructura (`/actuator/**`, Swagger) y los preflight `OPTIONS` quedan fuera del
+  filtro.
+
 ## API principal
 
 Todo entra por el Gateway (`http://localhost:8080`).
@@ -128,6 +150,8 @@ cd libreria-microservicios/codigoms_gateway && mvn spring-boot:run
 ```
 
 Los servicios demoran unos 30 segundos en aparecer en Eureka (`http://localhost:8761`). Hasta entonces el Gateway responde 503.
+
+Si vas a usar secretos propios, define `APP_JWT_SECRET`, `APP_ADMIN_SECRET` y `APP_SERVICE_SECRET` (mínimo 32 caracteres cada uno) en el entorno **antes** de arrancar los servicios. El Gateway y todos los microservicios deben compartir los mismos valores.
 
 **Frontend.**
 
